@@ -102,7 +102,6 @@ export function useManualNavWorkspaceProps({
     state,
     setState,
     categoryById,
-    setActiveCategoryId,
   });
 
   const {

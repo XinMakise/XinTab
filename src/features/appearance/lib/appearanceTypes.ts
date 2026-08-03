@@ -24,6 +24,10 @@ export type FontChoice = "dm_sans" | "crimson_pro" | "system";
 
 export type ThemeMode = "light" | "dark";
 
+export type UIScaleMode = "auto" | "manual";
+
+export type LayoutDensity = "compact" | "standard" | "comfortable";
+
 export type AppearancePresetGroupId =
   | "default"
   | "morandi_sage"
@@ -51,6 +55,8 @@ export type AppearanceSettings = {
   };
   radiusRem: number;
   fontScale: number;
+  uiScaleMode: UIScaleMode;
+  layoutDensity: LayoutDensity;
   font: FontChoice;
   cardOpacity: number;
   categoryButtonOpacity: number;

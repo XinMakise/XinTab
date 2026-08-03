@@ -42,6 +42,12 @@ import { SURFACE_MATERIAL_OPTIONS } from "@/shared/lib/surfaceMaterial";
 
 import {
 
+  UI_SCALE_MAX,
+
+  UI_SCALE_MIN,
+
+  UI_SCALE_MODE_OPTIONS,
+
   appearancePresets,
 
   type AppearanceSettings,
@@ -314,6 +320,14 @@ export function AppearancePanel() {
 
   const canShowCustom = appearance.mode === "custom";
 
+  const uiScaleMode = appearance.uiScaleMode ?? "auto";
+
+  const uiScaleModeDescription = UI_SCALE_MODE_OPTIONS.find(
+
+    (option) => option.value === uiScaleMode,
+
+  )?.description;
+
 
 
   return (
@@ -558,27 +572,77 @@ export function AppearancePanel() {
 
               />
 
+              <div className="space-y-2">
+
+                <Label>界面缩放</Label>
+
+                <Select
+
+                  value={uiScaleMode}
+
+                  onValueChange={(v) =>
+
+                    void persist({
+
+                      ...appearance,
+
+                      uiScaleMode: v as AppearanceSettings["uiScaleMode"],
+
+                    })
+
+                  }
+
+                >
+
+                  <SelectTrigger>
+
+                    <SelectValue placeholder="选择缩放方式" />
+
+                  </SelectTrigger>
+
+                  <SelectContent>
+
+                    {UI_SCALE_MODE_OPTIONS.map((option) => (
+
+                      <SelectItem key={option.value} value={option.value}>
+
+                        {option.label}
+
+                      </SelectItem>
+
+                    ))}
+
+                  </SelectContent>
+
+                </Select>
+
+                {uiScaleModeDescription ? (
+
+                  <p className="text-xs text-muted-foreground">{uiScaleModeDescription}</p>
+
+                ) : null}
+
+              </div>
+
 
 
               <AppearanceSlider
 
-                label="字体大小"
+                label={uiScaleMode === "auto" ? "最小界面大小" : "界面大小"}
 
                 displayValue={`${Math.round(appearance.fontScale * 100)}%`}
 
                 value={appearance.fontScale}
 
-                min={0.9}
+                min={UI_SCALE_MIN}
 
-                max={1.25}
+                max={UI_SCALE_MAX}
 
                 step={0.01}
 
                 onValueChange={(v) => void persist({ ...appearance, fontScale: v })}
 
               />
-
-
 
               <div className="space-y-2">
 

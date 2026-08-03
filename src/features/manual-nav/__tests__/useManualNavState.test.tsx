@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useManualNavState } from "@/features/manual-nav";
 import { RECENT_VISITS_CARD_SIZE_MIN } from "@/features/recent-visits";
 import { storage } from "@/shared/browser/storage";
+import { toast } from "@/shared/ui/primitives/use-toast";
 import type { ManualNavState } from "@/shared/types/manual-nav";
 
 vi.mock("@/shared/lib/hooks/useDebounce", () => ({
@@ -22,6 +23,7 @@ vi.mock("@/shared/ui/primitives/use-toast", () => ({
 }));
 
 const mockedStorage = vi.mocked(storage);
+const mockedToast = vi.mocked(toast);
 
 const savedState: ManualNavState = {
   categories: [
@@ -118,6 +120,94 @@ describe("useManualNavState", () => {
           hiddenRecentVisitIds: ["https://openai.com"],
         }),
       }),
+    );
+  });
+
+  it("persists icon updates for links outside the first category", async () => {
+    mockedStorage.get.mockResolvedValueOnce({
+      categories: [
+        {
+          id: "quick",
+          name: "常用",
+          links: [{ id: "link-1", title: "First", url: "https://first.example" }],
+        },
+        {
+          id: "tools",
+          name: "工具",
+          links: [{ id: "link-2", title: "Second", url: "https://second.example" }],
+        },
+      ],
+      ui: { categoryLayout: "all" },
+    });
+    const setActiveCategoryId = vi.fn();
+
+    const { result } = renderHook(() => useManualNavState({ setActiveCategoryId }));
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    mockedStorage.set.mockClear();
+
+    act(() => {
+      result.current.onUpdateLink("tools", {
+        id: "link-2",
+        title: "Second",
+        url: "https://second.example",
+        icon: { type: "image", url: "https://second.example/favicon.ico" },
+      });
+    });
+
+    await waitFor(() => {
+      expect(mockedStorage.set).toHaveBeenCalled();
+    });
+
+    expect(mockedStorage.set).toHaveBeenLastCalledWith(
+      "manual_nav_v1",
+      expect.objectContaining({
+        categories: [
+          expect.objectContaining({
+            id: "quick",
+            links: [expect.objectContaining({ id: "link-1" })],
+          }),
+          expect.objectContaining({
+            id: "tools",
+            links: [
+              expect.objectContaining({
+                id: "link-2",
+                icon: { type: "image", url: "https://second.example/favicon.ico" },
+              }),
+            ],
+          }),
+        ],
+      }),
+    );
+  });
+
+  it("prevents adding equivalent URLs to the same category", async () => {
+    mockedStorage.get.mockResolvedValueOnce(savedState);
+    const setActiveCategoryId = vi.fn();
+
+    const { result } = renderHook(() => useManualNavState({ setActiveCategoryId }));
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    mockedStorage.set.mockClear();
+
+    act(() => {
+      result.current.onAddLink("saved", {
+        id: "link-duplicate",
+        title: "Example duplicate",
+        url: "https://www.example.com/",
+      });
+    });
+
+    expect(result.current.state.categories[0]?.links).toHaveLength(1);
+    expect(mockedStorage.set).not.toHaveBeenCalled();
+    expect(mockedToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "已存在" }),
     );
   });
 });

@@ -17,16 +17,18 @@ import type { RecentVisitItem } from "@/shared/types/recent-visit";
 export const RecentVisitCard = React.memo(function RecentVisitCard({
   item,
   cardSize,
+  layoutScale = 1,
   onRemove,
 }: {
   item: RecentVisitItem;
   cardSize?: number;
+  layoutScale?: number;
   onRemove?: (itemId: string) => void;
 }) {
   const { active } = useDndContext();
   const isAnyDragging = !!active;
   const normalizedCardSize = normalizeRecentVisitsCardSize(cardSize);
-  const scale = normalizedCardSize / 100;
+  const scale = (normalizedCardSize / 100) * layoutScale;
   const iconSize = Math.round(36 * scale);
   const iconStyle = useMemo(() => ({ width: `${iconSize}px`, height: `${iconSize}px` }), [iconSize]);
   const cardPadding = Math.round(12 * scale);

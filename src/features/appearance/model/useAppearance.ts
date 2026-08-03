@@ -5,6 +5,7 @@ import {
   defaultAppearance,
   loadAppearance,
   setCurrentAppearance,
+  subscribeAppearanceLayoutEnvironment,
   subscribeAppearance,
   type AppearanceSettings,
 } from "../lib/appearance";
@@ -55,6 +56,8 @@ export function useAppearance() {
     });
     return unsubscribe;
   }, []);
+
+  useEffect(() => subscribeAppearanceLayoutEnvironment(), []);
 
   return { appearance, isReady };
 }

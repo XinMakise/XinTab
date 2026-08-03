@@ -17,7 +17,6 @@ interface UseBookmarksDndOptions {
   categories: Category[];
   setCategories: React.Dispatch<React.SetStateAction<Category[]>>;
   categoryById: Map<string, Category>;
-  setActiveCategoryId: (id: string) => void;
   onCategoryReorder: (newOrder: string[]) => void;
 }
 
@@ -25,7 +24,6 @@ export function useBookmarksDnd({
   categories,
   setCategories,
   categoryById,
-  setActiveCategoryId,
   onCategoryReorder,
 }: UseBookmarksDndOptions) {
   const {
@@ -118,7 +116,6 @@ export function useBookmarksDnd({
           toIndex,
         ),
       );
-      setActiveCategoryId(toCategoryId);
 
       moveBookmark(action.linkId, {
         parentId: toCategoryId,
@@ -132,7 +129,6 @@ export function useBookmarksDnd({
       onCategoryReorder,
       resetDragState,
       rollback,
-      setActiveCategoryId,
       setCategories,
     ],
   );

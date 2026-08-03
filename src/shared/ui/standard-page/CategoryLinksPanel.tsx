@@ -75,7 +75,8 @@ export function CategoryLinksPanel({
   enableCustomIcon = true,
   highlightWhenOver = false,
 }: CategoryLinksPanelProps) {
-  const { containerRef, gridStyle } = useResponsiveGridStyle(columnsPerRow);
+  const { containerRef, gridStyle, iconOnly, iconOnlySize } =
+    useResponsiveGridStyle(columnsPerRow);
   const dropBeforeIndex = useDropIndicatorIndex(links, categoryId);
 
   const sortableIds = useMemo(
@@ -106,6 +107,8 @@ export function CategoryLinksPanel({
                     link={link}
                     onRemove={onRemove}
                     onEdit={onEdit}
+                    iconOnly={iconOnly}
+                    iconOnlySize={iconOnlySize}
                   />
                 </React.Fragment>
               ))}

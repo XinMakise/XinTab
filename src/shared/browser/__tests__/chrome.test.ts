@@ -4,6 +4,7 @@ import {
   getChrome,
   hasChromeBookmarks,
   hasChromeHistory,
+  hasChromeStorageLocal,
   hasChromeStorageSync,
   type ChromeLike,
 } from "@/shared/browser/chrome";
@@ -35,6 +36,7 @@ describe("chrome runtime guards", () => {
     expect(getChrome()).toBeUndefined();
     expect(hasChromeBookmarks()).toBe(false);
     expect(hasChromeHistory()).toBe(false);
+    expect(hasChromeStorageLocal()).toBe(false);
     expect(hasChromeStorageSync()).toBe(false);
   });
 
@@ -47,6 +49,10 @@ describe("chrome runtime guards", () => {
         search: () => {},
       },
       storage: {
+        local: {
+          get: () => {},
+          set: () => {},
+        },
         sync: {
           get: () => {},
           set: () => {},
@@ -59,6 +65,7 @@ describe("chrome runtime guards", () => {
     expect(getChrome()).toBe(chrome);
     expect(hasChromeBookmarks()).toBe(true);
     expect(hasChromeHistory()).toBe(true);
+    expect(hasChromeStorageLocal()).toBe(true);
     expect(hasChromeStorageSync()).toBe(true);
   });
 });

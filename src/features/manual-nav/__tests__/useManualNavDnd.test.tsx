@@ -26,7 +26,7 @@ const initialState: ManualNavState = {
 const makeHook = (stateOverride?: ManualNavState, activeId?: string) => {
   const { result } = renderHook(() => {
     const [state, setState] = useState(stateOverride ?? initialState);
-    const [activeCategoryId, setActiveCategoryId] = useState(activeId ?? (stateOverride ?? initialState).categories[0].id);
+    const [activeCategoryId] = useState(activeId ?? (stateOverride ?? initialState).categories[0].id);
     const categoryById = useMemo(() => {
       const map = new Map<string, typeof state.categories[0]>();
       for (const category of state.categories) {
@@ -39,7 +39,6 @@ const makeHook = (stateOverride?: ManualNavState, activeId?: string) => {
       state,
       setState,
       categoryById,
-      setActiveCategoryId,
     });
 
     return { hook, state, setState, activeCategoryId };
@@ -76,7 +75,7 @@ describe("useManualNavDnd", () => {
     ]);
   });
 
-  it("moves link across categories and updates active category", () => {
+  it("moves link across categories without switching active category", () => {
     const result = makeHook();
     act(() => {
       result.current.hook.onDragEnd({
@@ -87,7 +86,7 @@ describe("useManualNavDnd", () => {
     expect(result.current.state.categories[1].links.some((link) => link.id === "link-1")).toBe(
       true,
     );
-    expect(result.current.activeCategoryId).toBe("cat-b");
+    expect(result.current.activeCategoryId).toBe("cat-a");
   });
 
   it("switches dragOverZone when dragging over category button", () => {

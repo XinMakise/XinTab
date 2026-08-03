@@ -25,6 +25,10 @@ export type SiteLinkIcon =
       type: "text";
       text: string;
       color?: string;
+    }
+  | {
+      type: "image";
+      url: string;
     };
 
 export type SiteLink = {

@@ -4,6 +4,7 @@ import {
   getSiteIconTextLayout,
   getSuggestedSiteIconText,
   isCustomSiteTitle,
+  isSameSiteUrl,
   normalizeSiteLinkIcon,
   normalizeSiteUrl,
 } from "@/entities/link";
@@ -13,6 +14,14 @@ describe("siteLinks", () => {
     expect(normalizeSiteUrl("github.com")).toBe("https://github.com");
     expect(normalizeSiteUrl(" https://openai.com ")).toBe("https://openai.com");
     expect(normalizeSiteUrl("")).toBe("");
+  });
+
+  it("compares equivalent site urls while preserving page-level differences", () => {
+    expect(isSameSiteUrl("https://github.com", "https://www.github.com/")).toBe(true);
+    expect(isSameSiteUrl("http://github.com", "https://github.com/")).toBe(true);
+    expect(isSameSiteUrl("https://github.com/issues", "https://github.com/pulls")).toBe(false);
+    expect(isSameSiteUrl("https://example.com/#/a", "https://example.com/#/b")).toBe(false);
+    expect(isSameSiteUrl("", "")).toBe(false);
   });
 
   it("detects whether a title differs from the suggested site title", () => {

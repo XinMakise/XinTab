@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { AddWebsiteDialog } from "@/features/manual-nav/ui/AddWebsiteDialog";
@@ -9,12 +9,57 @@ vi.mock("@/features/manual-nav/ui/SiteLinkIconEditor", () => ({
   SiteLinkIconEditor: () => <div data-testid="icon-editor" />,
 }));
 
+const candidateCatalog = {
+  schemaVersion: 1,
+  catalogVersion: "test",
+  updatedAt: "2026-05-25T00:00:00+08:00",
+  locale: "zh-CN",
+  categories: [{ id: "dev", name: "开发编程", priority: 10 }],
+  sites: [
+    {
+      id: "github",
+      title: "GitHub",
+      url: "https://github.com",
+      description: "代码托管平台",
+      categoryIds: ["dev"],
+      tags: ["代码"],
+      priority: 10,
+      icon: { type: "image", url: "https://xintab-site-catalog.pages.dev/v1/icons/github.svg" },
+      reviewedAt: "2026-05-25",
+    },
+  ],
+};
+
 const categories = [
   { id: "cat-1", name: "Primary", links: [] },
   { id: "cat-2", name: "Secondary", links: [] },
 ];
 
+const categoriesWithGithub = [
+  {
+    id: "cat-1",
+    name: "Primary",
+    links: [{ id: "github-existing", title: "GitHub", url: "https://www.github.com/" }],
+  },
+  { id: "cat-2", name: "Secondary", links: [] },
+];
+
 describe("AddWebsiteDialog", () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => candidateCatalog,
+      }),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("switches to compact mode when the full label cannot fit horizontally", () => {
     expect(shouldUseCompactAddWebsiteCard(60, 72)).toBe(true);
     expect(shouldUseCompactAddWebsiteCard(96, 72)).toBe(false);
@@ -94,6 +139,87 @@ describe("AddWebsiteDialog", () => {
 
     expect(screen.getByLabelText("网址")).toHaveValue("");
     expect(screen.getByLabelText("名称（可选）")).toHaveValue("");
+  });
+
+  it("opens with manual input by default", () => {
+    render(
+      <AddWebsiteDialog
+        categories={categories}
+        onAdd={() => {}}
+        trigger={<button type="button">打开添加网站</button>}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "打开添加网站" }));
+
+    expect(screen.getByLabelText("网址")).toBeInTheDocument();
+    expect(screen.queryByLabelText("搜索推荐网站")).not.toBeInTheDocument();
+  });
+
+  it("loads candidate sites and adds the selected candidate to the current category", async () => {
+    const onAdd = vi.fn();
+    render(
+      <AddWebsiteDialog
+        categories={categories}
+        onAdd={onAdd}
+        trigger={<button type="button">打开添加网站</button>}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "打开添加网站" }));
+    fireEvent.click(screen.getByRole("button", { name: "推荐网站" }));
+
+    expect(await screen.findByText("GitHub")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "添加" }));
+
+    expect(onAdd).toHaveBeenCalledWith(
+      "cat-1",
+      expect.objectContaining({
+        title: "GitHub",
+        url: "https://github.com",
+        icon: { type: "image", url: "https://xintab-site-catalog.pages.dev/v1/icons/github.svg" },
+      }),
+    );
+  });
+
+  it("marks equivalent candidate urls as already added", async () => {
+    const onAdd = vi.fn();
+    render(
+      <AddWebsiteDialog
+        categories={categoriesWithGithub}
+        onAdd={onAdd}
+        trigger={<button type="button">打开添加网站</button>}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "打开添加网站" }));
+    fireEvent.click(screen.getByRole("button", { name: "推荐网站" }));
+
+    expect(await screen.findByText("GitHub")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /已添加/ })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "添加" })).not.toBeInTheDocument();
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it("shows an offline error and keeps manual input available when candidates fail to load", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+
+    render(
+      <AddWebsiteDialog
+        categories={categories}
+        onAdd={() => {}}
+        trigger={<button type="button">打开添加网站</button>}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "打开添加网站" }));
+    fireEvent.click(screen.getByRole("button", { name: "推荐网站" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("推荐网站加载失败");
+    fireEvent.click(within(alert).getByRole("button", { name: "手动输入" }));
+
+    expect(screen.getByLabelText("网址")).toBeInTheDocument();
   });
 });
 

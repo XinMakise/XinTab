@@ -1,23 +1,146 @@
+import { useEffect, useMemo, useState } from "react";
+
 import { SiteIcon } from "@/shared/ui/links/SiteIcon";
 import { Button } from "@/shared/ui/primitives/button";
 import { Input } from "@/shared/ui/primitives/input";
 import { Label } from "@/shared/ui/primitives/label";
 import {
+  buildAutoSiteIconCandidates,
   DEFAULT_SITE_ICON_COLOR,
   DEFAULT_SITE_ICON_PRESET,
+  getAutoSiteIconCandidateDedupKey,
+  getAutoSiteIconSourceLabel,
+  getCurrentSiteIconSettings,
   getSuggestedSiteIconText,
+  isSelectableResolvedAutoSiteIconImage,
+  isSelectableAutoSiteIconCandidate,
+  loadSiteIconSettings,
   normalizeSiteLinkIcon,
   SITE_ICON_COLORS,
   SITE_ICON_PRESETS,
+  subscribeSiteIconSettings,
+  type SiteIconSettings,
 } from "@/entities/link";
 import { cn } from "@/shared/lib/cn";
 import type { SiteLinkIcon } from "@/shared/types/link";
 
-type IconMode = "auto" | "preset" | "text";
+type IconMode = "auto" | "preset" | "text" | "image";
+const AUTO_ICON_CANDIDATE_LOAD_TIMEOUT_MS = 2500;
+const MAX_VALIDATED_AUTO_ICON_CANDIDATES = 12;
 
 function getIconMode(icon?: SiteLinkIcon): IconMode {
   if (!icon) return "auto";
   return icon.type;
+}
+
+function areSiteIconSettingsEqual(a: SiteIconSettings, b: SiteIconSettings): boolean {
+  return a.useThirdPartyIconServices === b.useThirdPartyIconServices;
+}
+
+function AutoIconCandidateButton({
+  url,
+  selected,
+  onSelect,
+  onInvalid,
+}: {
+  url: string;
+  selected: boolean;
+  onSelect: () => void;
+  onInvalid: () => void;
+}) {
+  const sourceLabel = getAutoSiteIconSourceLabel(url);
+
+  return (
+    <button
+      type="button"
+      title={url}
+      aria-label={`选择${sourceLabel}图标`}
+      className={cn(
+        "flex min-w-0 items-center gap-2 rounded-md border bg-background px-2 py-2 text-left text-xs transition-colors hover:bg-accent",
+        selected ? "border-primary bg-primary/10" : "border-input",
+      )}
+      onClick={onSelect}
+    >
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-card">
+        <img
+          src={url}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          className="h-full w-full object-cover"
+          onError={onInvalid}
+        />
+      </span>
+      <span className="min-w-0 truncate">{sourceLabel}</span>
+    </button>
+  );
+}
+
+function preloadSelectableAutoIconCandidate(src: string): Promise<string | null> {
+  if (typeof window === "undefined" || typeof window.Image === "undefined") {
+    return Promise.resolve(null);
+  }
+
+  return new Promise((resolve) => {
+    const image = new window.Image();
+    let settled = false;
+    const timeoutId = window.setTimeout(() => {
+      finish(null);
+    }, AUTO_ICON_CANDIDATE_LOAD_TIMEOUT_MS);
+
+    const finish = (value: string | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeoutId);
+      image.onload = null;
+      image.onerror = null;
+      resolve(value);
+    };
+
+    image.decoding = "async";
+    image.referrerPolicy = "no-referrer";
+    image.onload = () => {
+      if (!isSelectableResolvedAutoSiteIconImage(src, image.naturalWidth ?? 0, image.naturalHeight ?? 0)) {
+        finish(null);
+        return;
+      }
+
+      void (image.decode?.() ?? Promise.resolve())
+        .catch(() => undefined)
+        .then(() => finish(src));
+    };
+    image.onerror = () => finish(null);
+    image.src = src;
+  });
+}
+
+async function resolveSelectableAutoIconCandidates(candidates: string[]): Promise<string[]> {
+  const resolved = await Promise.all(candidates.map(preloadSelectableAutoIconCandidate));
+  const resolvedSet = new Set(resolved.filter((candidate): candidate is string => !!candidate));
+  const deduped: string[] = [];
+  const seenSources = new Set<string>();
+
+  for (const candidate of candidates) {
+    if (!resolvedSet.has(candidate)) continue;
+
+    const sourceKey = getAutoSiteIconCandidateDedupKey(candidate);
+    if (seenSources.has(sourceKey)) continue;
+
+    seenSources.add(sourceKey);
+    deduped.push(candidate);
+    if (deduped.length >= MAX_VALIDATED_AUTO_ICON_CANDIDATES) break;
+  }
+
+  return deduped;
+}
+
+function clearValidatedAutoIconCandidates(
+  setValidatedAutoIconCandidates: React.Dispatch<React.SetStateAction<string[]>>,
+  setValidatingAutoIconCandidates: React.Dispatch<React.SetStateAction<boolean>>,
+) {
+  setValidatedAutoIconCandidates((current) => (current.length === 0 ? current : []));
+  setValidatingAutoIconCandidates((current) => (current ? false : current));
 }
 
 export function SiteLinkIconEditor({
@@ -33,10 +156,59 @@ export function SiteLinkIconEditor({
 }) {
   const normalizedValue = normalizeSiteLinkIcon(value);
   const mode = getIconMode(value);
+  const [siteIconSettings, setSiteIconSettings] = useState<SiteIconSettings>(() => getCurrentSiteIconSettings());
+  const [validatedAutoIconCandidates, setValidatedAutoIconCandidates] = useState<string[]>([]);
+  const [validatingAutoIconCandidates, setValidatingAutoIconCandidates] = useState(false);
   const previewTitle = title.trim() || "网站";
   const previewUrl = url || "https://example.com";
   const suggestedText = getSuggestedSiteIconText(previewTitle, url);
-  const activeColor = normalizedValue?.color ?? DEFAULT_SITE_ICON_COLOR;
+  const activeColor =
+    normalizedValue?.type === "preset" || normalizedValue?.type === "text"
+      ? normalizedValue.color ?? DEFAULT_SITE_ICON_COLOR
+      : DEFAULT_SITE_ICON_COLOR;
+  const autoIconCandidatesToValidate = useMemo(() => {
+    if (!url) return [];
+
+    return buildAutoSiteIconCandidates(url, {
+      useThirdPartyIconServices: siteIconSettings.useThirdPartyIconServices,
+    })
+      .filter(isSelectableAutoSiteIconCandidate)
+      .filter((candidate, index, items) => items.indexOf(candidate) === index);
+  }, [siteIconSettings.useThirdPartyIconServices, url]);
+
+  useEffect(() => {
+    const setSiteIconSettingsIfChanged = (next: SiteIconSettings) => {
+      setSiteIconSettings((current) => (areSiteIconSettingsEqual(current, next) ? current : next));
+    };
+
+    void loadSiteIconSettings().then((saved) => {
+      setSiteIconSettingsIfChanged(saved);
+    });
+    return subscribeSiteIconSettings((next) => {
+      setSiteIconSettingsIfChanged(next);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (mode !== "auto" || !siteIconSettings.useThirdPartyIconServices || autoIconCandidatesToValidate.length === 0) {
+      clearValidatedAutoIconCandidates(setValidatedAutoIconCandidates, setValidatingAutoIconCandidates);
+      return;
+    }
+
+    let cancelled = false;
+    setValidatedAutoIconCandidates((current) => (current.length === 0 ? current : []));
+    setValidatingAutoIconCandidates(true);
+
+    void resolveSelectableAutoIconCandidates(autoIconCandidatesToValidate).then((candidates) => {
+      if (cancelled) return;
+      setValidatedAutoIconCandidates(candidates);
+      setValidatingAutoIconCandidates(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [autoIconCandidatesToValidate, mode, siteIconSettings.useThirdPartyIconServices]);
 
   const switchMode = (nextMode: IconMode) => {
     if (nextMode === "auto") {
@@ -53,11 +225,13 @@ export function SiteLinkIconEditor({
       return;
     }
 
-    onChange({
-      type: "text",
-      text: normalizedValue?.type === "text" ? normalizedValue.text : suggestedText,
-      color: activeColor,
-    });
+    if (nextMode === "text") {
+      onChange({
+        type: "text",
+        text: normalizedValue?.type === "text" ? normalizedValue.text : suggestedText,
+        color: activeColor,
+      });
+    }
   };
 
   const updateColor = (color: string) => {
@@ -91,23 +265,62 @@ export function SiteLinkIconEditor({
         />
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className={cn("grid gap-2", mode === "image" ? "grid-cols-4" : "grid-cols-3")}>
         {[
           { value: "auto", label: "自动" },
           { value: "preset", label: "Lucide" },
           { value: "text", label: "文字" },
+          ...(mode === "image" ? [{ value: "image", label: "远程" }] : []),
         ].map((option) => (
           <Button
             key={option.value}
             type="button"
             variant={mode === option.value ? "default" : "outline"}
             className="h-8"
+            disabled={option.value === "image"}
             onClick={() => switchMode(option.value as IconMode)}
           >
             {option.label}
           </Button>
         ))}
       </div>
+
+      {mode === "auto" && (
+        <div className="space-y-2">
+          {siteIconSettings.useThirdPartyIconServices ? (
+            <>
+              <div className="text-xs text-muted-foreground">自动图标候选</div>
+              {validatingAutoIconCandidates ? (
+                <div className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+                  正在获取可用图标...
+                </div>
+              ) : validatedAutoIconCandidates.length > 0 ? (
+                <div className="grid grid-cols-2 gap-2">
+                  {validatedAutoIconCandidates.map((candidate) => (
+                    <AutoIconCandidateButton
+                      key={candidate}
+                      url={candidate}
+                      selected={normalizedValue?.type === "image" && normalizedValue.url === candidate}
+                      onSelect={() => onChange({ type: "image", url: candidate })}
+                      onInvalid={() =>
+                        setValidatedAutoIconCandidates((current) => current.filter((item) => item !== candidate))
+                      }
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+                  当前网址暂无可保存的自动图标候选。
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+              在设置中开启外部图标服务后，可从多个来源选择并固定图标。
+            </div>
+          )}
+        </div>
+      )}
 
       {mode === "preset" && (
         <div className="space-y-2">
@@ -163,7 +376,13 @@ export function SiteLinkIconEditor({
         </div>
       )}
 
-      {mode !== "auto" && (
+      {mode === "image" && (
+        <div className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+          当前使用已固定的远程图标。保存后会直接加载该图标，并随数据备份一起导出。
+        </div>
+      )}
+
+      {mode !== "auto" && mode !== "image" && (
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-3">
             <Label htmlFor="site-icon-color">颜色</Label>

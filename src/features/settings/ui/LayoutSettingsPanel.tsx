@@ -16,8 +16,10 @@ import {
   SelectValue,
 } from "@/shared/ui/primitives/select";
 import {
+  LAYOUT_DENSITY_OPTIONS,
   getCurrentAppearance,
   loadAppearance,
+  normalizeLayoutDensity,
   saveAppearance,
   setCurrentAppearance,
   subscribeAppearance,
@@ -150,6 +152,10 @@ export function LayoutSettingsPanel({
   const normalizedColumnsPerRow = normalizeColumnsPerRow(columnsPerRow);
   const normalizedVisibleRows = normalizeVisibleRows(maxVisibleRows);
   const normalizedLeftCategoryWidth = normalizeLeftCategoryWidth(appearance.leftCategoryWidthPx);
+  const layoutDensity = normalizeLayoutDensity(appearance.layoutDensity);
+  const densityDescription = LAYOUT_DENSITY_OPTIONS.find(
+    (option) => option.value === layoutDensity,
+  )?.description;
   const rowsDisabled = layout !== "all";
   const leftWidthDisabled = layout !== "left";
 
@@ -181,6 +187,33 @@ export function LayoutSettingsPanel({
                   <SelectItem value="all">全部分类纵向</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>卡片密度</Label>
+              <Select
+                value={layoutDensity}
+                onValueChange={(value) =>
+                  void persist({
+                    ...appearance,
+                    layoutDensity: value as AppearanceSettings["layoutDensity"],
+                  })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="选择密度" />
+                </SelectTrigger>
+                <SelectContent>
+                  {LAYOUT_DENSITY_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {densityDescription ? (
+                <p className="text-xs text-muted-foreground">{densityDescription}</p>
+              ) : null}
             </div>
 
             {onColumnsPerRowChange ? (

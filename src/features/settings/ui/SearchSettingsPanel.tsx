@@ -31,6 +31,14 @@ import {
   subscribeSearchSettings,
 } from "@/features/search";
 import {
+  applySiteIconSettings,
+  getCurrentSiteIconSettings,
+  loadSiteIconSettings,
+  persistSiteIconSettings,
+  subscribeSiteIconSettings,
+  type SiteIconSettings,
+} from "@/entities/link";
+import {
   estimateRecentVisitsContentWidth,
   getRecentVisitsVisibleCount,
   normalizeRecentVisitsCardSize,
@@ -108,6 +116,7 @@ export function SearchSettingsPanel({
   onRecentVisitsCardSizeChange?: (size: number) => void;
 }) {
   const [searchSettings, setSearchSettings] = useState<SearchSettings>(() => getCurrentSearchSettings());
+  const [siteIconSettings, setSiteIconSettings] = useState<SiteIconSettings>(() => getCurrentSiteIconSettings());
   const [viewportWidth, setViewportWidth] = useState(() =>
     typeof window === "undefined" ? 1280 : window.innerWidth,
   );
@@ -133,6 +142,15 @@ export function SearchSettingsPanel({
   }, []);
 
   useEffect(() => {
+    void loadSiteIconSettings().then((saved) => {
+      setSiteIconSettings(saved);
+    });
+    return subscribeSiteIconSettings((next) => {
+      setSiteIconSettings(next);
+    });
+  }, []);
+
+  useEffect(() => {
     if (typeof window === "undefined") return;
 
     const handleResize = () => {
@@ -147,6 +165,12 @@ export function SearchSettingsPanel({
     const normalized = applySearchSettings(next);
     setSearchSettings(normalized);
     await persistSearchSettings(normalized);
+  };
+
+  const saveSiteIconSettings = async (next: SiteIconSettings) => {
+    const normalized = applySiteIconSettings(next);
+    setSiteIconSettings(normalized);
+    await persistSiteIconSettings(normalized);
   };
 
   return (
@@ -294,6 +318,29 @@ export function SearchSettingsPanel({
                 ) : null}
               </SearchSection>
             ) : null}
+
+            <SearchSection
+              title="站点图标"
+              description="控制自动图标解析是否访问外部图标服务。"
+            >
+              <div className="flex items-center justify-between gap-3 py-1">
+                <div className="space-y-0.5">
+                  <Label>使用第三方图标服务</Label>
+                  <p className="text-xs text-muted-foreground">
+                    开启后可能向 Google、Simple Icons、favicon.im 发送站点域名
+                  </p>
+                </div>
+                <Switch
+                  checked={siteIconSettings.useThirdPartyIconServices}
+                  onCheckedChange={(checked) =>
+                    void saveSiteIconSettings({
+                      ...siteIconSettings,
+                      useThirdPartyIconServices: checked,
+                    })
+                  }
+                />
+              </div>
+            </SearchSection>
           </div>
         </AccordionContent>
       </Card>

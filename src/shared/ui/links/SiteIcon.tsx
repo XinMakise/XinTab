@@ -1,11 +1,17 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 
 import {
   buildAutoSiteIconCandidates,
   clearCachedAutoSiteIconSrc,
+  getAutoSiteIconSourcePriority,
   getAutoSiteIconCacheKey,
   getCachedAutoSiteIconSrc,
+  getCurrentSiteIconSettings,
+  isCacheableAutoSiteIconSrc,
+  isUsableAutoSiteIconImage,
+  loadSiteIconSettings,
   setCachedAutoSiteIconSrc,
+  subscribeSiteIconSettings,
 } from "@/entities/link";
 import {
   getSiteIconForeground,
@@ -19,6 +25,8 @@ import { cn } from "@/shared/lib/cn";
 import type { SiteLinkIcon } from "@/shared/types/link";
 
 const DEFAULT_ICON_SIZE = 36;
+const AUTO_ICON_LOAD_TIMEOUT_MS = 2500;
+const AUTO_ICON_TEXT_PLACEHOLDER_DELAY_MS = 240;
 
 function safeHostname(url: string) {
   try {
@@ -31,6 +39,11 @@ function safeHostname(url: string) {
 function initialFromHost(host: string) {
   const cleaned = host.replace(/^www\./, "");
   return (cleaned[0] || "?").toUpperCase();
+}
+
+function getAutoPlaceholderText(title: string | undefined, url: string, host: string): string {
+  const text = title ? getSuggestedSiteIconText(title, url) : initialFromHost(host);
+  return Array.from(text.trim())[0] ?? "?";
 }
 
 function parsePixelValue(value?: React.CSSProperties["width"]): number | null {
@@ -59,11 +72,141 @@ function resolveIconSize(style?: React.CSSProperties): number {
   return DEFAULT_ICON_SIZE;
 }
 
-function buildCandidates(url: string, cacheKey: string): string[] {
+function isThirdPartyIconServiceCandidate(src: string): boolean {
+  try {
+    const parsed = new URL(src);
+    return (
+      (parsed.hostname === "www.google.com" && parsed.pathname === "/s2/favicons")
+      || parsed.hostname === "favicon.im"
+      || parsed.hostname === "cdn.simpleicons.org"
+    );
+  } catch {
+    return false;
+  }
+}
+
+function buildCandidates(url: string, cacheKey: string, useThirdPartyIconServices: boolean): string[] {
   const cached = getCachedAutoSiteIconSrc(cacheKey);
-  const candidates = buildAutoSiteIconCandidates(url);
-  if (!cached) return candidates;
+  const candidates = buildAutoSiteIconCandidates(url, { useThirdPartyIconServices });
+  if (!cached || (!useThirdPartyIconServices && isThirdPartyIconServiceCandidate(cached))) return candidates;
+
+  const bestCandidatePriority = Math.min(...candidates.map(getAutoSiteIconSourcePriority));
+  if (getAutoSiteIconSourcePriority(cached) > bestCandidatePriority) {
+    return [...candidates, cached].filter((candidate, index, items) => items.indexOf(candidate) === index);
+  }
+
   return [cached, ...candidates.filter((c) => c !== cached)];
+}
+
+function getBestAutoIconCandidate(candidates: string[]): string | undefined {
+  return candidates.reduce<string | undefined>((best, candidate) => {
+    if (!best) return candidate;
+
+    const bestPriority = getAutoSiteIconSourcePriority(best);
+    const candidatePriority = getAutoSiteIconSourcePriority(candidate);
+    if (candidatePriority < bestPriority) return candidate;
+    return best;
+  }, undefined);
+}
+
+function isChromeFaviconCandidate(src: string): boolean {
+  try {
+    const url = new URL(src);
+    return url.protocol === "chrome-extension:" && url.pathname === "/_favicon/";
+  } catch {
+    return false;
+  }
+}
+
+function getSourceLabel(src: string): string {
+  if (src.includes("google.com/s2/favicons")) return "google";
+  if (src.includes("cdn.simpleicons.org")) return "simpleicons";
+  if (src.includes("/_favicon/")) return "chrome";
+  if (src.includes("/favicon.ico") || src.includes("/apple-touch-icon") || src.includes("/favicon.svg")) return "origin";
+  return "other";
+}
+
+const ICON_DEBUG: Array<{ label: string; result: string; ms: number; w: number; h: number; url: string }> = [];
+const isDevRuntime = ((import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV ?? false) === true;
+if (isDevRuntime && typeof window !== "undefined") {
+  (window as unknown as Record<string, unknown>).__iconDebug = ICON_DEBUG;
+}
+
+function preloadAutoIconCandidate(src: string): Promise<string | null> {
+  if (typeof window === "undefined" || typeof window.Image === "undefined") {
+    return Promise.resolve(null);
+  }
+  const label = getSourceLabel(src);
+  const startTime = performance.now();
+
+  return new Promise((resolve) => {
+    const image = new window.Image();
+    let settled = false;
+    const timeoutId = window.setTimeout(() => {
+      const elapsed = Math.round(performance.now() - startTime);
+      ICON_DEBUG.push({ label, result: "timeout", ms: elapsed, w: 0, h: 0, url: src });
+      finish(null);
+    }, AUTO_ICON_LOAD_TIMEOUT_MS);
+
+    const finish = (value: string | null) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeoutId);
+      image.onload = null;
+      image.onerror = null;
+      const elapsed = Math.round(performance.now() - startTime);
+      ICON_DEBUG.push({ label, result: value ? "ok" : "fail", ms: elapsed, w: image.naturalWidth ?? 0, h: image.naturalHeight ?? 0, url: src });
+      resolve(value);
+    };
+
+    image.decoding = "async";
+    image.referrerPolicy = "no-referrer";
+    image.onload = () => {
+      if (!isUsableAutoSiteIconImage(image.naturalWidth, image.naturalHeight)) {
+        finish(null);
+        return;
+      }
+
+      void (image.decode?.() ?? Promise.resolve())
+        .catch(() => undefined)
+        .then(() => finish(src));
+    };
+    image.onerror = () => finish(null);
+    image.src = src;
+  });
+}
+
+async function resolveAutoIconCandidate(candidates: string[]): Promise<string | null> {
+  const tiers = [...new Set(candidates.map(getAutoSiteIconSourcePriority))].sort((a, b) => a - b);
+
+  for (const tier of tiers) {
+    const tierCandidates = candidates.filter((candidate) => getAutoSiteIconSourcePriority(candidate) === tier);
+    const resolved = await new Promise<string | null>((resolve) => {
+      let pending = tierCandidates.length;
+      if (pending === 0) {
+        resolve(null);
+        return;
+      }
+
+      for (const candidate of tierCandidates) {
+        void preloadAutoIconCandidate(candidate).then((src) => {
+          if (src) {
+            resolve(src);
+            return;
+          }
+
+          pending -= 1;
+          if (pending === 0) {
+            resolve(null);
+          }
+        });
+      }
+    });
+
+    if (resolved) return resolved;
+  }
+
+  return null;
 }
 
 export const SiteIcon = React.memo(function SiteIcon({
@@ -84,22 +227,124 @@ export const SiteIcon = React.memo(function SiteIcon({
   const normalizedIcon = useMemo(() => normalizeSiteLinkIcon(icon), [icon]);
   const iconKey = useMemo(() => getSiteIconKey(normalizedIcon), [normalizedIcon]);
   const cacheKey = useMemo(() => getAutoSiteIconCacheKey(url), [url]);
-
-  const [candidates, setCandidates] = useState(() => buildCandidates(url, cacheKey));
-  const [candidateIndex, setCandidateIndex] = useState(0);
-  const [failed, setFailed] = useState(false);
-  const currentSrcRef = useRef<string | undefined>(undefined);
+  const [siteIconSettings, setSiteIconSettings] = useState(() => getCurrentSiteIconSettings());
 
   useEffect(() => {
-    setCandidates(buildCandidates(url, cacheKey));
-    setCandidateIndex(0);
-    setFailed(false);
+    void loadSiteIconSettings().then((saved) => {
+      setSiteIconSettings(saved);
+    });
+    return subscribeSiteIconSettings((next) => {
+      setSiteIconSettings(next);
+    });
+  }, []);
+
+  const candidates = useMemo(
+    () => buildCandidates(url, cacheKey, siteIconSettings.useThirdPartyIconServices),
+    [url, cacheKey, siteIconSettings.useThirdPartyIconServices],
+  );
+  const bestAutoIconCandidate = useMemo(() => getBestAutoIconCandidate(candidates), [candidates]);
+  const directAutoIconSrc = useMemo(
+    () => candidates.find(isChromeFaviconCandidate),
+    [candidates],
+  );
+  const [resolvedAutoIconSrc, setResolvedAutoIconSrc] = useState<string | undefined>();
+  const [imageIconFailed, setImageIconFailed] = useState(false);
+  const [directAutoIconFailed, setDirectAutoIconFailed] = useState(false);
+  const [showAutoTextPlaceholder, setShowAutoTextPlaceholder] = useState(false);
+  const shouldResolveAutoIcon = !normalizedIcon || (normalizedIcon.type === "image" && imageIconFailed);
+  const shouldRenderDirectAutoIcon =
+    shouldResolveAutoIcon
+    && !!directAutoIconSrc
+    && !directAutoIconFailed
+    && bestAutoIconCandidate === directAutoIconSrc;
+
+  useEffect(() => {
+    setResolvedAutoIconSrc(undefined);
+    setImageIconFailed(false);
+    setDirectAutoIconFailed(false);
+    setShowAutoTextPlaceholder(false);
   }, [iconKey, url, cacheKey]);
 
-  const src = candidates[candidateIndex];
-  currentSrcRef.current = src;
+  useEffect(() => {
+    if (!shouldResolveAutoIcon) {
+      setResolvedAutoIconSrc(undefined);
+      setShowAutoTextPlaceholder(false);
+      return;
+    }
 
-  if (normalizedIcon) {
+    if (shouldRenderDirectAutoIcon) {
+      setResolvedAutoIconSrc(undefined);
+      setShowAutoTextPlaceholder(false);
+      return;
+    }
+
+    let cancelled = false;
+    const fallbackCandidates = candidates;
+    const placeholderTimeoutId =
+      fallbackCandidates.length > 0 && !shouldRenderDirectAutoIcon
+        ? window.setTimeout(() => {
+          if (!cancelled) setShowAutoTextPlaceholder(true);
+        }, AUTO_ICON_TEXT_PLACEHOLDER_DELAY_MS)
+        : undefined;
+
+    setResolvedAutoIconSrc(undefined);
+    setShowAutoTextPlaceholder(
+      directAutoIconFailed || (!shouldRenderDirectAutoIcon && fallbackCandidates.length === 0),
+    );
+
+    void (async () => {
+      const resolvedSrc = await resolveAutoIconCandidate(fallbackCandidates);
+      if (cancelled) return;
+
+      if (resolvedSrc) {
+        if (isCacheableAutoSiteIconSrc(resolvedSrc)) {
+          setCachedAutoSiteIconSrc(cacheKey, resolvedSrc);
+        }
+        if (placeholderTimeoutId !== undefined) window.clearTimeout(placeholderTimeoutId);
+        setShowAutoTextPlaceholder(false);
+        setResolvedAutoIconSrc(resolvedSrc);
+        return;
+      }
+
+      for (const candidate of fallbackCandidates) {
+        if (candidate === getCachedAutoSiteIconSrc(cacheKey)) {
+          clearCachedAutoSiteIconSrc(cacheKey);
+          break;
+        }
+      }
+
+      if (!cancelled) setShowAutoTextPlaceholder(true);
+    })();
+
+    return () => {
+      cancelled = true;
+      if (placeholderTimeoutId !== undefined) window.clearTimeout(placeholderTimeoutId);
+    };
+  }, [
+    cacheKey,
+    candidates,
+    directAutoIconFailed,
+    directAutoIconSrc,
+    shouldRenderDirectAutoIcon,
+    shouldResolveAutoIcon,
+  ]);
+
+  if (normalizedIcon?.type === "image" && !imageIconFailed) {
+    return (
+      <img
+        src={normalizedIcon.url}
+        alt={title ? `${title} 图标` : `${host} 图标`}
+        loading="eager"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        className={cn("h-9 w-9 rounded-md border bg-card object-cover", className)}
+        style={style}
+        onError={() => setImageIconFailed(true)}
+      />
+    );
+  }
+
+  if (normalizedIcon && normalizedIcon.type !== "image") {
     const backgroundColor = normalizedIcon.color ?? "#0F766E";
     const foregroundColor = getSiteIconForeground(backgroundColor);
     const preset = normalizedIcon.type === "preset" ? getSiteIconPreset(normalizedIcon.name) : undefined;
@@ -151,55 +396,83 @@ export const SiteIcon = React.memo(function SiteIcon({
     );
   }
 
-  if (failed || !src) {
-    const initial = title ? getSuggestedSiteIconText(title, url) : initialFromHost(host);
-    const layout = getSiteIconTextLayout(initial);
+  if (resolvedAutoIconSrc) {
+    return (
+      <img
+        src={resolvedAutoIconSrc}
+        alt={title ? `${title} 图标` : `${host} 图标`}
+        loading="eager"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        className={cn("h-9 w-9 rounded-md border bg-card object-cover", className)}
+        style={style}
+        onError={() => {
+          if (resolvedAutoIconSrc === getCachedAutoSiteIconSrc(cacheKey)) {
+            clearCachedAutoSiteIconSrc(cacheKey);
+          }
+          setResolvedAutoIconSrc(undefined);
+        }}
+      />
+    );
+  }
+
+  if (shouldRenderDirectAutoIcon) {
+    return (
+      <img
+        src={directAutoIconSrc}
+        alt={title ? `${title} 图标` : `${host} 图标`}
+        loading="eager"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        className={cn("h-9 w-9 rounded-md border bg-card object-cover", className)}
+        style={style}
+        onError={() => {
+          if (directAutoIconSrc === getCachedAutoSiteIconSrc(cacheKey)) {
+            clearCachedAutoSiteIconSrc(cacheKey);
+          }
+          setDirectAutoIconFailed(true);
+          setShowAutoTextPlaceholder(true);
+        }}
+      />
+    );
+  }
+
+  if (!showAutoTextPlaceholder) {
     return (
       <div
         className={cn(
-          "flex h-9 w-9 items-center justify-center overflow-hidden rounded-md border bg-muted text-sm font-medium",
+          "flex h-9 w-9 items-center justify-center overflow-hidden rounded-md border bg-muted",
           className,
         )}
         style={style}
         aria-label={title || host}
         title={title || host}
-      >
-        <span
-          className="max-w-[84%] overflow-hidden text-center leading-none whitespace-nowrap"
-          style={{
-            fontSize: `${Math.max(10, Math.round(iconSize * layout.fontScale))}px`,
-            fontWeight: layout.fontWeight,
-            letterSpacing: layout.letterSpacing,
-          }}
-        >
-          {initial}
-        </span>
-      </div>
+      />
     );
   }
 
+  const initial = getAutoPlaceholderText(title, url, host);
+  const layout = getSiteIconTextLayout(initial);
   return (
-    <img
-      src={src}
-      alt={title ? `${title} 图标` : `${host} 图标`}
-      loading="lazy"
-      decoding="async"
-      referrerPolicy="no-referrer"
-      className={cn("h-9 w-9 rounded-md border bg-card", className)}
+    <div
+      className={cn(
+        "flex h-9 w-9 items-center justify-center overflow-hidden rounded-md border bg-muted text-sm font-medium",
+        className,
+      )}
       style={style}
-      onLoad={() => {
-        if (src) setCachedAutoSiteIconSrc(cacheKey, src);
-      }}
-      onError={() => {
-        if (src === getCachedAutoSiteIconSrc(cacheKey)) {
-          clearCachedAutoSiteIconSrc(cacheKey);
-        }
-        if (candidateIndex >= candidates.length - 1) {
-          setFailed(true);
-          return;
-        }
-        setCandidateIndex((prev) => prev + 1);
-      }}
-    />
+      aria-label={title || host}
+      title={title || host}
+    >
+      <span
+        className="max-w-[84%] overflow-hidden text-center leading-none whitespace-nowrap"
+        style={{
+          fontSize: `${Math.max(10, Math.round(iconSize * layout.fontScale))}px`,
+          fontWeight: layout.fontWeight,
+          letterSpacing: layout.letterSpacing,
+        }}
+      >
+        {initial}
+      </span>
+    </div>
   );
 });

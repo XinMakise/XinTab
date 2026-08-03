@@ -44,7 +44,6 @@ function setupHook(options = {}) {
       typeof updater === "function" ? updater(currentCategories) : updater;
   });
   const categoryById = new Map(categories.map((category) => [category.id, category]));
-  const setActiveCategoryId = vi.fn();
   const onCategoryReorder = vi.fn();
 
   const { result } = renderHook(() =>
@@ -52,7 +51,6 @@ function setupHook(options = {}) {
       categories: currentCategories,
       setCategories,
       categoryById,
-      setActiveCategoryId,
       onCategoryReorder,
       ...options,
     }),
@@ -62,7 +60,6 @@ function setupHook(options = {}) {
     result,
     setCategories,
     onCategoryReorder,
-    setActiveCategoryId,
     getCategories: () => currentCategories,
   };
 }
@@ -109,8 +106,8 @@ describe("useBookmarksDnd", () => {
     });
   });
 
-  it("moves links across categories, updates active category, and calls moveBookmark", () => {
-    const { result, setActiveCategoryId } = setupHook();
+  it("moves links across categories without switching active category, and calls moveBookmark", () => {
+    const { result } = setupHook();
     const linkId = dndLinkId("link-2");
 
     act(() => {
@@ -126,7 +123,6 @@ describe("useBookmarksDnd", () => {
       } as const);
     });
 
-    expect(setActiveCategoryId).toHaveBeenCalledWith("cat-b");
     expect(mockedMoveBookmark).toHaveBeenCalledWith("link-2", {
       parentId: "cat-b",
       index: expect.any(Number),

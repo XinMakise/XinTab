@@ -56,6 +56,23 @@ describe("RecentVisitsSection", () => {
     expect(onRemoveItem).toHaveBeenCalledWith("z");
   });
 
+  it("keeps seven compact cards on one configured row", () => {
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get: () => 1152,
+    });
+
+    const items = Array.from({ length: 8 }, (_, index) => buildVisit(String(index + 1)));
+    render(<RecentVisitsSection items={items} rows={1} cardSize={80} />);
+
+    expect(screen.getByText("Site 1")).toBeInTheDocument();
+    expect(screen.getByText("Site 7")).toBeInTheDocument();
+    expect(screen.queryByText("Site 8")).not.toBeInTheDocument();
+
+    const section = screen.getByText("最近访问网站").closest("section");
+    const grid = section?.querySelector("div.grid");
+    expect(grid).toHaveStyle("gridTemplateColumns: repeat(auto-fit, minmax(141px, 1fr))");
+  });
   it("limits visible cards by configured rows", () => {
     Object.defineProperty(HTMLElement.prototype, "clientWidth", {
       configurable: true,

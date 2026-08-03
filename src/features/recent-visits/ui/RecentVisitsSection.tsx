@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { History } from "lucide-react";
 
+import { getRuntimeRecentVisitsCardScale } from "@/shared/lib/appScale";
+import { useAppLayoutScaleVersion } from "@/shared/lib/hooks/useAppLayoutScaleVersion";
 import { RecentVisitCard } from "@/features/recent-visits/ui/RecentVisitCard";
 import {
   estimateRecentVisitsContentWidth,
@@ -26,17 +28,29 @@ export function RecentVisitsSection({
   const [containerWidth, setContainerWidth] = useState(() =>
     estimateRecentVisitsContentWidth(typeof window === "undefined" ? undefined : window.innerWidth),
   );
+  const layoutScaleVersion = useAppLayoutScaleVersion();
   const normalizedCardSize = normalizeRecentVisitsCardSize(cardSize);
   const normalizedRows = normalizeRecentVisitsRows(rows);
-  const minColumnWidth = getRecentVisitsMinColumnWidth(normalizedCardSize);
-  const visibleCount = getRecentVisitsVisibleCount(containerWidth, normalizedRows, normalizedCardSize);
+  const recentVisitsLayoutScale = getRuntimeRecentVisitsCardScale();
+  const minColumnWidth = getRecentVisitsMinColumnWidth(
+    normalizedCardSize,
+    recentVisitsLayoutScale,
+  );
+  const visibleCount = getRecentVisitsVisibleCount(
+    containerWidth,
+    normalizedRows,
+    normalizedCardSize,
+    recentVisitsLayoutScale,
+  );
   const visibleItems = items.slice(0, visibleCount);
 
   useLayoutEffect(() => {
     const updateWidth = () => {
       setContainerWidth(
         sectionRef.current?.clientWidth ||
-          estimateRecentVisitsContentWidth(typeof window === "undefined" ? undefined : window.innerWidth),
+          estimateRecentVisitsContentWidth(
+            typeof window === "undefined" ? undefined : window.innerWidth,
+          ),
       );
     };
 
@@ -45,7 +59,7 @@ export function RecentVisitsSection({
 
     window.addEventListener("resize", updateWidth);
     return () => window.removeEventListener("resize", updateWidth);
-  }, []);
+  }, [layoutScaleVersion]);
 
   if (!items.length) return null;
 
@@ -60,13 +74,16 @@ export function RecentVisitsSection({
 
       <div
         className="grid gap-3"
-        style={{ gridTemplateColumns: `repeat(auto-fit, minmax(${minColumnWidth}px, 1fr))` }}
+        style={{
+          gridTemplateColumns: `repeat(auto-fit, minmax(${minColumnWidth}px, 1fr))`,
+        }}
       >
         {visibleItems.map((item) => (
           <RecentVisitCard
             key={item.id}
             item={item}
             cardSize={normalizedCardSize}
+            layoutScale={recentVisitsLayoutScale}
             onRemove={onRemoveItem}
           />
         ))}
@@ -74,5 +91,3 @@ export function RecentVisitsSection({
     </section>
   );
 }
-
-

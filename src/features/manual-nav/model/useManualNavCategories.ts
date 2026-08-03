@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react";
 import type { Dispatch, SetStateAction } from "react";
 
-import { extractSiteName } from "@/entities/link";
+import { extractSiteName, isSameSiteUrl } from "@/entities/link";
 import { toast } from "@/shared/ui/primitives/use-toast";
 import type { Category } from "@/shared/types/category";
 import type { ManualNavState } from "@/shared/types/manual-nav";
@@ -69,7 +69,7 @@ export function useManualNavCategories({
       const category = prev.categories.find((item) => item.id === categoryId);
       if (!category) return prev;
 
-      if (category.links.some((item) => item.url === link.url)) {
+      if (category.links.some((item) => isSameSiteUrl(item.url, link.url))) {
         toast({
           title: "已存在",
           description: "该分类里已有相同 URL。",
@@ -141,7 +141,7 @@ export function useManualNavCategories({
       const category = prev.categories.find((item) => item.id === categoryId);
       if (!category) return prev;
 
-      if (category.links.some((link) => link.url === visit.url)) {
+      if (category.links.some((link) => isSameSiteUrl(link.url, visit.url))) {
         duplicateCategoryName = category.name;
         return prev;
       }

@@ -89,7 +89,6 @@ export function useBookmarksWorkspaceProps({
     categories,
     setCategories,
     categoryById,
-    setActiveCategoryId,
     onCategoryReorder,
   });
 

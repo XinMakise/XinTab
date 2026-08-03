@@ -7,6 +7,7 @@ import {
   formatRecentVisitTime,
   formatRecentVisitUrl,
   getRecentVisitItems,
+  getRecentVisitsMinColumnWidth,
   normalizeRecentVisitItems,
 } from "@/features/recent-visits";
 
@@ -31,6 +32,10 @@ afterEach(() => {
 });
 
 describe("recentVisits", () => {
+  it("scales the recent visits minimum column width", () => {
+    expect(getRecentVisitsMinColumnWidth(110, 1.2)).toBe(232);
+  });
+
   it("filters non-http urls, deduplicates by exact hostname, and keeps the newest items first", () => {
     const items: ChromeHistoryItem[] = [
       {

@@ -21,41 +21,46 @@ function setGlobalChrome(chrome: ChromeLike | undefined) {
 
 function createChromeStorageMock(): {
   chrome: ChromeLike;
-  store: Record<string, unknown>;
+  localStore: Record<string, unknown>;
+  syncStore: Record<string, unknown>;
 } {
-  const store: Record<string, unknown> = {};
+  const localStore: Record<string, unknown> = {};
+  const syncStore: Record<string, unknown> = {};
+
+  const createArea = (store: Record<string, unknown>) => ({
+    get: (keys: string[] | string, cb: (items: Record<string, unknown>) => void) => {
+      const requestedKeys = Array.isArray(keys) ? keys : [keys];
+      const result: Record<string, unknown> = {};
+
+      for (const key of requestedKeys) {
+        if (key in store) {
+          result[key] = store[key];
+        }
+      }
+
+      cb(result);
+    },
+    set: (items: Record<string, unknown>, cb: () => void) => {
+      Object.assign(store, items);
+      cb();
+    },
+    remove: (keys: string[], cb: () => void) => {
+      for (const key of keys) {
+        delete store[key];
+      }
+      cb();
+    },
+  });
 
   const chrome: ChromeLike = {
     runtime: {},
     storage: {
-      sync: {
-        get: (keys, cb) => {
-          const requestedKeys = Array.isArray(keys) ? keys : [keys];
-          const result: Record<string, unknown> = {};
-
-          for (const key of requestedKeys) {
-            if (key in store) {
-              result[key] = store[key];
-            }
-          }
-
-          cb(result);
-        },
-        set: (items, cb) => {
-          Object.assign(store, items);
-          cb();
-        },
-        remove: (keys, cb) => {
-          for (const key of keys) {
-            delete store[key];
-          }
-          cb();
-        },
-      },
+      local: createArea(localStore),
+      sync: createArea(syncStore),
     },
   };
 
-  return { chrome, store };
+  return { chrome, localStore, syncStore };
 }
 
 beforeEach(() => {
@@ -87,21 +92,37 @@ describe("storage", () => {
   });
 
   it("uses chrome.storage.sync when available", async () => {
-    const { chrome, store } = createChromeStorageMock();
+    const { chrome, syncStore } = createChromeStorageMock();
     setGlobalChrome(chrome);
 
     await storage.set("prefs", { theme: "dark" });
     await expect(storage.get<{ theme: string }>("prefs")).resolves.toEqual({ theme: "dark" });
 
-    expect(store.prefs).toEqual({ theme: "dark" });
+    expect(syncStore.prefs).toEqual({ theme: "dark" });
 
     await storage.remove("prefs");
 
-    expect(store.prefs).toBeUndefined();
+    expect(syncStore.prefs).toBeUndefined();
   });
 
-  it("throws StorageQuotaError when a chrome sync item exceeds the per-item limit", async () => {
+  it("falls back to chrome.storage.local when a chrome sync item exceeds the per-item limit", async () => {
+    const { chrome, localStore, syncStore } = createChromeStorageMock();
+    setGlobalChrome(chrome);
+
+    const oversizedPayload = { value: "中".repeat(4000) };
+
+    await storage.set("oversized", oversizedPayload);
+
+    expect(localStore.oversized).toEqual(oversizedPayload);
+    expect(syncStore.oversized).toEqual({
+      __xintabStorageLocation: "__xintab_chrome_storage_local__",
+    });
+    await expect(storage.get("oversized")).resolves.toEqual(oversizedPayload);
+  });
+
+  it("throws StorageQuotaError when a chrome sync item exceeds the limit and local storage is unavailable", async () => {
     const { chrome } = createChromeStorageMock();
+    delete chrome.storage?.local;
     setGlobalChrome(chrome);
 
     const oversizedPayload = { value: "中".repeat(4000) };

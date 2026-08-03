@@ -5,6 +5,8 @@ import { SEARCH_SETTINGS_KEY, SEARCH_SUGGESTIONS_OPACITY_DEFAULT } from "@/featu
 const storageSetMock = vi.fn();
 const saveAppearanceMock = vi.fn();
 const setCurrentAppearanceMock = vi.fn();
+const loadAppearanceMock = vi.fn();
+const setBackgroundImageDataUrlMock = vi.fn();
 
 vi.mock("@/shared/browser/storage", () => ({
   storage: {
@@ -13,11 +15,11 @@ vi.mock("@/shared/browser/storage", () => ({
   },
 }));
 
-vi.mock("@/features/appearance", () => ({
-  defaultAppearance: () => ({
-    mode: "preset",
-    themeMode: "light",
-    presetGroupId: "default",
+vi.mock("@/features/appearance", () => {
+  const createDefaultAppearance = () => ({
+    mode: "preset" as const,
+    themeMode: "light" as const,
+    presetGroupId: "default" as const,
     custom: {
       backgroundHex: "#ffffff",
       foregroundHex: "#111111",
@@ -25,27 +27,148 @@ vi.mock("@/features/appearance", () => ({
     },
     radiusRem: 0,
     fontScale: 1,
-    font: "dm_sans",
+    uiScaleMode: "auto" as const,
+    layoutDensity: "standard" as const,
+    font: "dm_sans" as const,
     cardOpacity: 1,
     categoryButtonOpacity: 1,
-    cardMaterial: "transparent",
+    cardMaterial: "transparent" as const,
     categoryContainerEnabled: true,
+    leftCategoryWidthPx: 120,
     topNavOpacity: 0.8,
-    topNavMaterial: "blur",
+    topNavMaterial: "blur" as const,
     searchBarOpacity: 0.8,
-    searchBarMaterial: "blur",
+    searchBarMaterial: "blur" as const,
     backgroundImageKey: null,
-  }),
-  loadAppearance: vi.fn(),
-  saveAppearance: (...args: Parameters<typeof saveAppearanceMock>) => saveAppearanceMock(...args),
-  setCurrentAppearance: (...args: Parameters<typeof setCurrentAppearanceMock>) => setCurrentAppearanceMock(...args),
+  });
+
+  return {
+    defaultAppearance: createDefaultAppearance,
+    loadAppearance: (...args: Parameters<typeof loadAppearanceMock>) => loadAppearanceMock(...args),
+    normalizeAppearanceSettings: (value: unknown) => {
+      const defaults = createDefaultAppearance();
+      const input = typeof value === "object" && value !== null
+        ? value as Record<string, unknown>
+        : {};
+      const custom = typeof input.custom === "object" && input.custom !== null
+        ? input.custom as Record<string, unknown>
+        : {};
+
+      return {
+        ...defaults,
+        ...input,
+        custom: {
+          ...defaults.custom,
+          ...custom,
+        },
+      };
+    },
+    saveAppearance: (...args: Parameters<typeof saveAppearanceMock>) => saveAppearanceMock(...args),
+    setCurrentAppearance: (...args: Parameters<typeof setCurrentAppearanceMock>) => setCurrentAppearanceMock(...args),
+  };
+});
+
+vi.mock("@/features/appearance/lib/backgroundImageStore", () => ({
+  APPEARANCE_BG_KEY: "appearance_bg",
+  getBackgroundImageDataUrl: vi.fn(),
+  setBackgroundImageDataUrl: (...args: Parameters<typeof setBackgroundImageDataUrlMock>) =>
+    setBackgroundImageDataUrlMock(...args),
 }));
 
-import { executeImport } from "@/features/backup/lib/exportImport";
+import { executeImport, parseImportFile } from "@/features/backup/lib/exportImport";
+
+describe("parseImportFile", () => {
+  it("rejects import files larger than 5MB", () => {
+    const oversized = " ".repeat(5 * 1024 * 1024 + 1);
+
+    expect(() => parseImportFile(oversized)).toThrow("文件过大，最大支持 5MB");
+  });
+
+  it("strips prototype-pollution keys while parsing import data", () => {
+    const raw = `{
+      "version": 1,
+      "exportedAt": "2026-03-30T00:00:00.000Z",
+      "__proto__": { "polluted": true },
+      "categories": [
+        {
+          "id": "cat-1",
+          "name": "常用",
+          "links": [
+            {
+              "id": "link-1",
+              "title": "Example",
+              "url": "https://example.com",
+              "constructor": { "prototype": { "polluted": true } }
+            }
+          ]
+        }
+      ]
+    }`;
+
+    const { data } = parseImportFile(raw);
+    const link = data.categories[0]?.links[0] as Record<string, unknown>;
+
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(Object.hasOwn(data, "__proto__")).toBe(false);
+    expect(Object.hasOwn(link, "constructor")).toBe(false);
+  });
+
+  it("rejects imported links with non-http protocols", () => {
+    const raw = JSON.stringify({
+      version: 1,
+      exportedAt: "2026-03-30T00:00:00.000Z",
+      categories: [
+        {
+          id: "cat-1",
+          name: "常用",
+          links: [{ id: "link-1", title: "Unsafe", url: "javascript:alert(1)" }],
+        },
+      ],
+    });
+
+    expect(() => parseImportFile(raw)).toThrow("链接 URL 仅支持 http 或 https");
+  });
+
+  it("rejects imported background content that is not a raster image data url", () => {
+    const raw = JSON.stringify({
+      version: 1,
+      exportedAt: "2026-03-30T00:00:00.000Z",
+      categories: [],
+      backgroundImage: "data:text/html;base64,PHNjcmlwdD4=",
+    });
+
+    expect(() => parseImportFile(raw)).toThrow("背景图片格式错误");
+  });
+});
 
 describe("executeImport", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    loadAppearanceMock.mockResolvedValue({
+      mode: "preset",
+      themeMode: "light",
+      presetGroupId: "default",
+      custom: {
+        backgroundHex: "#ffffff",
+        foregroundHex: "#111111",
+        primaryHex: "#222222",
+      },
+      radiusRem: 0,
+      fontScale: 1,
+      uiScaleMode: "auto",
+      layoutDensity: "standard",
+      font: "dm_sans",
+      cardOpacity: 1,
+      categoryButtonOpacity: 1,
+      cardMaterial: "transparent",
+      categoryContainerEnabled: true,
+      leftCategoryWidthPx: 120,
+      topNavOpacity: 0.8,
+      topNavMaterial: "blur",
+      searchBarOpacity: 0.8,
+      searchBarMaterial: "blur",
+      backgroundImageKey: null,
+    });
   });
 
   it("overwrites categories, ui, search settings, and appearance in overwrite mode", async () => {
@@ -152,5 +275,77 @@ describe("executeImport", () => {
 
     expect(nextState.categories[0]?.links).toHaveLength(1);
     expect(nextState.categories[0]?.links[0]?.id).toBe("link-1");
+  });
+
+  it("keeps fixed image icons when imported links are merged", async () => {
+    const currentState = {
+      categories: [{ id: "cat-1", name: "常用", links: [] }],
+      ui: { categoryLayout: "top" as const },
+    };
+    const importData = {
+      version: 1 as const,
+      exportedAt: "2026-03-30T00:00:00.000Z",
+      categories: [
+        {
+          id: "cat-1",
+          name: "常用",
+          links: [
+            {
+              id: "link-1",
+              title: "GitHub",
+              url: "https://github.com",
+              icon: { type: "image" as const, url: "https://github.com/apple-touch-icon.png" },
+            },
+          ],
+        },
+      ],
+    };
+
+    const nextState = await executeImport(importData, "merge", currentState);
+
+    expect(nextState.categories[0]?.links[0]?.icon).toEqual({
+      type: "image",
+      url: "https://github.com/apple-touch-icon.png",
+    });
+  });
+
+  it("deep-merges partial appearance settings and applies an imported background immediately", async () => {
+    const backgroundImage = "data:image/png;base64,aGVsbG8=";
+    const currentState = {
+      categories: [],
+      ui: { categoryLayout: "top" as const },
+    };
+    const importData = {
+      version: 1 as const,
+      exportedAt: "2026-03-30T00:00:00.000Z",
+      categories: [],
+      appearance: {
+        mode: "custom" as const,
+        custom: { backgroundHex: "#000000" },
+      },
+      backgroundImage,
+    };
+
+    await executeImport(importData as never, "overwrite", currentState);
+
+    expect(setBackgroundImageDataUrlMock).toHaveBeenCalledWith("appearance_bg", backgroundImage);
+    expect(saveAppearanceMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "custom",
+        backgroundImageKey: "appearance_bg",
+        custom: {
+          backgroundHex: "#000000",
+          foregroundHex: "#111111",
+          primaryHex: "#222222",
+        },
+      }),
+    );
+    expect(setCurrentAppearanceMock).toHaveBeenCalledWith(
+      expect.objectContaining({ backgroundImageKey: "appearance_bg" }),
+      { persist: false, backgroundImageDataUrl: backgroundImage },
+    );
+    expect(setBackgroundImageDataUrlMock.mock.invocationCallOrder[0]).toBeLessThan(
+      setCurrentAppearanceMock.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,
+    );
   });
 });

@@ -8,6 +8,7 @@ export {
   getSuggestedSiteIconText,
   getSuggestedSiteTitle,
   isCustomSiteTitle,
+  isSameSiteUrl,
   normalizeSiteLinkIcon,
   normalizeSiteUrl,
   SITE_ICON_COLORS,
@@ -15,10 +16,31 @@ export {
 } from "./lib/siteLinks";
 export {
   buildAutoSiteIconCandidates,
+  clearCuratedSiteIconCandidates,
   clearCachedAutoSiteIconSrc,
+  getAutoSiteIconSourcePriority,
+  getAutoSiteIconCandidateDedupKey,
+  getAutoSiteIconSourceLabel,
   getAutoSiteIconCacheKey,
   getCachedAutoSiteIconSrc,
+  isCacheableAutoSiteIconSrc,
+  isSelectableResolvedAutoSiteIconImage,
+  isSelectableAutoSiteIconCandidate,
+  isUsableAutoSiteIconImage,
+  registerCuratedSiteIconCandidates,
   setCachedAutoSiteIconSrc,
+  type BuildAutoSiteIconCandidatesOptions,
 } from "./lib/siteIcon";
+export {
+  applySiteIconSettings,
+  defaultSiteIconSettings,
+  getCurrentSiteIconSettings,
+  loadSiteIconSettings,
+  normalizeSiteIconSettings,
+  persistSiteIconSettings,
+  SITE_ICON_SETTINGS_KEY,
+  subscribeSiteIconSettings,
+  type SiteIconSettings,
+} from "./lib/siteIconSettings";
 export { extractSiteName } from "./lib/siteName";
 export { getRegistrableDomain, getHostVariants, normalizeComparableHost } from "./lib/siteHost";

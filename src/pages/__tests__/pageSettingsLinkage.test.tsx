@@ -151,7 +151,7 @@ describe("page settings linkage", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /设置/ })).toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: /设置/ }).length).toBeGreaterThan(0);
     });
 
     expect(screen.queryByTestId("recent-visits-section")).not.toBeInTheDocument();

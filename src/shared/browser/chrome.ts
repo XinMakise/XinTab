@@ -46,6 +46,11 @@ export type ChromeLike = {
     ) => void;
   };
   storage?: {
+    local?: {
+      get: (keys: string[] | string, cb: (items: Record<string, unknown>) => void) => void;
+      set: (items: Record<string, unknown>, cb: () => void) => void;
+      remove?: (keys: string[], cb: () => void) => void;
+    };
     sync?: {
       get: (keys: string[] | string, cb: (items: Record<string, unknown>) => void) => void;
       set: (items: Record<string, unknown>, cb: () => void) => void;
@@ -82,6 +87,11 @@ export function hasChromeBookmarks(): boolean {
 export function hasChromeStorageSync(): boolean {
   const c = getChrome();
   return !!c?.storage?.sync?.get && !!c?.storage?.sync?.set;
+}
+
+export function hasChromeStorageLocal(): boolean {
+  const c = getChrome();
+  return !!c?.storage?.local?.get && !!c?.storage?.local?.set;
 }
 
 export function hasChromeHistory(): boolean {

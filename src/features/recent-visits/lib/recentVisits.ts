@@ -1,4 +1,5 @@
 import { getChrome, hasChromeHistory, type ChromeHistoryItem } from "@/shared/browser/chrome";
+import { BASE_RECENT_VISITS_CARD_MIN_WIDTH } from "@/shared/lib/appScale";
 import { extractSiteName } from "@/entities/link";
 import type { RecentVisitItem } from "@/shared/types/recent-visit";
 
@@ -14,7 +15,7 @@ export const RECENT_VISITS_ROWS_MAX = 2;
 export const RECENT_VISITS_CONTENT_MAX_WIDTH = 1152;
 const RECENT_VISITS_CONTENT_HORIZONTAL_PADDING = 32;
 const RECENT_VISITS_GRID_GAP = 12;
-const RECENT_VISITS_CARD_MIN_WIDTH_BASE = 176;
+const RECENT_VISITS_CARD_MIN_WIDTH_BASE = BASE_RECENT_VISITS_CARD_MIN_WIDTH;
 const HISTORY_SEARCH_MAX_RESULTS = 1000;
 const DISTINCT_RECENT_VISITS_MULTIPLIER = 5;
 const DISTINCT_RECENT_VISITS_MIN_WINDOW = 50;
@@ -62,14 +63,18 @@ export function normalizeRecentVisitsRows(
   return RECENT_VISITS_ROWS_DEFAULT;
 }
 
-export function getRecentVisitsMinColumnWidth(cardSize?: number): number {
+export function getRecentVisitsMinColumnWidth(cardSize?: number, layoutScale = 1): number {
   return Math.round(
-    RECENT_VISITS_CARD_MIN_WIDTH_BASE * (normalizeRecentVisitsCardSize(cardSize) / 100),
+    RECENT_VISITS_CARD_MIN_WIDTH_BASE * (normalizeRecentVisitsCardSize(cardSize) / 100) * layoutScale,
   );
 }
 
-export function getRecentVisitsColumnsPerRow(containerWidth: number, cardSize?: number): number {
-  const minColumnWidth = getRecentVisitsMinColumnWidth(cardSize);
+export function getRecentVisitsColumnsPerRow(
+  containerWidth: number,
+  cardSize?: number,
+  layoutScale = 1,
+): number {
+  const minColumnWidth = getRecentVisitsMinColumnWidth(cardSize, layoutScale);
   if (!Number.isFinite(containerWidth) || containerWidth <= 0) {
     return 1;
   }
@@ -87,8 +92,9 @@ export function getRecentVisitsVisibleCount(
   containerWidth: number,
   rows?: number,
   cardSize?: number,
+  layoutScale = 1,
 ): number {
-  return getRecentVisitsColumnsPerRow(containerWidth, cardSize) * normalizeRecentVisitsRows(rows);
+  return getRecentVisitsColumnsPerRow(containerWidth, cardSize, layoutScale) * normalizeRecentVisitsRows(rows);
 }
 
 export function estimateRecentVisitsContentWidth(viewportWidth?: number): number {

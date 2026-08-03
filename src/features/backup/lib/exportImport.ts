@@ -3,8 +3,8 @@ import type { Category } from "@/shared/types/category";
 import type { ManualNavState } from "@/shared/types/manual-nav";
 import type { SearchSettings } from "@/shared/types/search";
 import {
-  defaultAppearance,
   loadAppearance,
+  normalizeAppearanceSettings,
   saveAppearance,
   setCurrentAppearance,
   type AppearanceSettings,
@@ -16,10 +16,33 @@ import {
 } from "@/features/appearance/lib/backgroundImageStore";
 import { SEARCH_SETTINGS_KEY, defaultSearchSettings } from "@/features/search";
 import { storage } from "@/shared/browser/storage";
-import { normalizeSiteLinkIcon } from "@/entities/link";
+import { normalizeSiteLinkIcon, normalizeSiteUrl } from "@/entities/link";
 
 const EXPORT_VERSION = 1;
 const BOOKMARKS_UI_KEY = "bookmarks_ui_v1";
+const MAX_IMPORT_SIZE = 5 * 1024 * 1024;
+const BLOCKED_IMPORT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const SUPPORTED_BACKGROUND_IMAGE_DATA_URL =
+  /^data:image\/(?:png|jpe?g|webp|gif|avif|bmp);base64,[a-z0-9+/]+={0,2}$/i;
+
+function normalizeImportedSiteUrl(value: string): string | null {
+  const trimmed = value.trim();
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^https?:/i.test(trimmed)) {
+    return null;
+  }
+
+  const normalized = normalizeSiteUrl(trimmed);
+  try {
+    const parsed = new URL(normalized);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? normalized : null;
+  } catch {
+    return null;
+  }
+}
+
+function isSupportedBackgroundImageDataUrl(value: unknown): value is string {
+  return typeof value === "string" && SUPPORTED_BACKGROUND_IMAGE_DATA_URL.test(value);
+}
 
 /**
  * 导出数据结构
@@ -106,9 +129,16 @@ export function downloadExportData(data: ExportData, filename?: string): void {
  * 解析导入文件并返回预览信息
  */
 export function parseImportFile(jsonString: string): { data: ExportData; preview: ImportPreview } {
+  if (new Blob([jsonString]).size > MAX_IMPORT_SIZE) {
+    throw new Error("文件过大，最大支持 5MB");
+  }
+
   let parsed: unknown;
   try {
-    parsed = JSON.parse(jsonString);
+    parsed = JSON.parse(jsonString, (key, value) => {
+      if (BLOCKED_IMPORT_KEYS.has(key)) return undefined;
+      return value;
+    });
   } catch {
     throw new Error("无效的 JSON 格式");
   }
@@ -154,10 +184,23 @@ export function parseImportFile(jsonString: string): { data: ExportData; preview
       if (typeof l.id !== "string" || typeof l.title !== "string" || typeof l.url !== "string") {
         throw new Error("链接缺少必要字段 (id, title, url)");
       }
+      const normalizedUrl = normalizeImportedSiteUrl(l.url);
+      if (!normalizedUrl) {
+        throw new Error("链接 URL 仅支持 http 或 https");
+      }
+      l.url = normalizedUrl;
       if ("icon" in l && l.icon !== undefined && !normalizeSiteLinkIcon(l.icon as never)) {
         throw new Error("链接 icon 字段格式错误");
       }
     }
+  }
+
+  if (data.appearance !== undefined && (typeof data.appearance !== "object" || data.appearance === null)) {
+    throw new Error("外观设置格式错误");
+  }
+
+  if (data.backgroundImage !== undefined && !isSupportedBackgroundImageDataUrl(data.backgroundImage)) {
+    throw new Error("背景图片格式错误");
   }
 
   const exportData = data as unknown as ExportData;
@@ -249,18 +292,35 @@ export async function executeImport(
     });
   }
 
-  // 如果导入包含外观设置，也更新它
-  if (data.appearance) {
-    const mergedAppearance = {
-      ...defaultAppearance(),
-      ...data.appearance,
-    };
-    await saveAppearance(mergedAppearance);
-    await setCurrentAppearance(mergedAppearance, { persist: false });
-  }
+  // 背景图片先写入，再应用外观，确保导入完成后立即显示。
+  if (data.appearance || data.backgroundImage) {
+    if (data.backgroundImage && !isSupportedBackgroundImageDataUrl(data.backgroundImage)) {
+      throw new Error("背景图片格式错误");
+    }
 
-  if (data.backgroundImage) {
-    await setBackgroundImageDataUrl(APPEARANCE_BG_KEY, data.backgroundImage);
+    const currentAppearance = await loadAppearance();
+    let nextAppearance = data.appearance
+      ? normalizeAppearanceSettings(data.appearance)
+      : currentAppearance;
+
+    if (data.backgroundImage) {
+      await setBackgroundImageDataUrl(APPEARANCE_BG_KEY, data.backgroundImage);
+      nextAppearance = {
+        ...nextAppearance,
+        backgroundImageKey: APPEARANCE_BG_KEY,
+      };
+    } else if (data.appearance) {
+      nextAppearance = {
+        ...nextAppearance,
+        backgroundImageKey: currentAppearance.backgroundImageKey ?? null,
+      };
+    }
+
+    await saveAppearance(nextAppearance);
+    await setCurrentAppearance(nextAppearance, {
+      persist: false,
+      ...(data.backgroundImage ? { backgroundImageDataUrl: data.backgroundImage } : {}),
+    });
   }
 
   if (data.bookmarksUI) {

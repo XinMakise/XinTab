@@ -19,14 +19,14 @@ const baseArgs = {
 } as const;
 
 describe("standardPageCardAnimateLayoutChanges", () => {
-  it("disables layout animation after drag sorting has completed", () => {
-    expect(
-      standardPageCardAnimateLayoutChanges({
-        ...baseArgs,
-        wasDragging: true,
-        isSorting: false,
-      }),
-    ).toBe(false);
+  it("uses the default sortable layout animation after drag sorting has completed", () => {
+    const args = {
+      ...baseArgs,
+      wasDragging: true,
+      isSorting: false,
+    };
+
+    expect(standardPageCardAnimateLayoutChanges(args)).toBe(defaultAnimateLayoutChanges(args));
   });
 
   it("keeps the default sortable layout animation while sorting is active", () => {

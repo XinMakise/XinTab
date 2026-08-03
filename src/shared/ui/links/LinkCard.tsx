@@ -6,24 +6,31 @@ import { Card } from "@/shared/ui/primitives/card";
 import { SiteIcon } from "@/shared/ui/links/SiteIcon";
 import type { SiteLink } from "@/shared/types/link";
 import { cn } from "@/shared/lib/cn";
+import { useIconOnlyLinkCard } from "@/shared/ui/links/linkCardLayout";
 
 export const LinkCardContent = React.memo(function LinkCardContent({
   link,
   onRemove,
   onEdit,
   isDragging = false,
+  iconOnly = false,
 }: {
   link: SiteLink;
   onRemove?: (id: string) => void;
   onEdit?: (link: SiteLink) => void;
   isDragging?: boolean;
+  iconOnly?: boolean;
 }) {
   return (
     <>
       <a
         href={link.url}
         rel="noreferrer"
-        className="flex items-start gap-3"
+        aria-label={link.title}
+        className={cn(
+          "flex",
+          iconOnly ? "h-full w-full items-center justify-center" : "items-start gap-3",
+        )}
         draggable={false}
         onDragStart={(e) => e.preventDefault()}
         style={{
@@ -38,14 +45,16 @@ export const LinkCardContent = React.memo(function LinkCardContent({
         }}
       >
         <SiteIcon url={link.url} title={link.title} icon={link.icon} />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <div className="truncate text-sm font-medium">{link.title}</div>
+        {iconOnly ? null : (
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <div className="truncate text-sm font-medium">{link.title}</div>
+            </div>
+            <div className="mt-1 truncate text-xs text-muted-foreground">
+              {link.url.replace(/^https?:\/\/(www\.)?/, "")}
+            </div>
           </div>
-          <div className="mt-1 truncate text-xs text-muted-foreground">
-            {link.url.replace(/^https?:\/\/(www\.)?/, "")}
-          </div>
-        </div>
+        )}
       </a>
 
       <div
@@ -96,13 +105,54 @@ export const LinkCard = React.forwardRef<
     isDragging?: boolean;
   }
 >(({ link, onRemove, onEdit, isDragging = false, className, style, ...props }, ref) => {
+  const { iconOnly, iconOnlySize, setIconOnlyMeasureNode } = useIconOnlyLinkCard();
+
+  const setRefs = (node: HTMLDivElement | null) => {
+    setIconOnlyMeasureNode(node);
+
+    if (typeof ref === "function") {
+      ref(node);
+      return;
+    }
+
+    if (ref) {
+      ref.current = node;
+    }
+  };
+
   return (
-    <Card ref={ref} style={style} className={cn("group relative overflow-hidden p-3", className)} {...props}>
-      <LinkCardContent link={link} onRemove={onRemove} onEdit={onEdit} isDragging={isDragging} />
-    </Card>
+    <div ref={setRefs} className={cn("w-full", iconOnly && "flex justify-center")}>
+      <Card
+        style={{
+          ...style,
+          ...(iconOnly
+            ? {
+                width: `${iconOnlySize}px`,
+                minWidth: `${iconOnlySize}px`,
+                maxWidth: `${iconOnlySize}px`,
+                height: `${iconOnlySize}px`,
+                minHeight: `${iconOnlySize}px`,
+                maxHeight: `${iconOnlySize}px`,
+              }
+            : {}),
+        }}
+        className={cn(
+          "group relative overflow-hidden",
+          iconOnly ? "p-0" : "p-3",
+          className,
+        )}
+        {...props}
+      >
+        <LinkCardContent
+          link={link}
+          onRemove={onRemove}
+          onEdit={onEdit}
+          isDragging={isDragging}
+          iconOnly={iconOnly}
+        />
+      </Card>
+    </div>
   );
 });
 
 LinkCard.displayName = "LinkCard";
-
-

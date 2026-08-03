@@ -193,7 +193,7 @@ describe("Smoke tests for pages", () => {
       </MemoryRouter>,
     );
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /设置/ })).toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: /设置/ }).length).toBeGreaterThan(0);
     });
     expect(screen.getByText("常用")).toBeInTheDocument();
   });

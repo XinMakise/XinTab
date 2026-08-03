@@ -24,9 +24,13 @@ import { SearchSettingsPanel } from "./SearchSettingsPanel";
 export function SettingsSheet({
   model,
   trigger,
+  open,
+  onOpenChange,
 }: {
   model: SettingsSheetModel;
-  trigger: React.ReactNode;
+  trigger?: React.ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const [accordionValue, setAccordionValue] = useState<string>("layout");
   const [quickEditOpen, setQuickEditOpen] = useState(false);
@@ -34,8 +38,8 @@ export function SettingsSheet({
   const bookmarksModel = model.kind === "bookmarks" ? model : null;
 
   return (
-    <Sheet>
-      <SheetTrigger asChild>{trigger}</SheetTrigger>
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      {trigger ? <SheetTrigger asChild>{trigger}</SheetTrigger> : null}
       <SheetContent side="left" className="w-[320px] overflow-y-auto scrollbar-transparent">
         <SheetHeader>
           <SheetTitle>设置</SheetTitle>

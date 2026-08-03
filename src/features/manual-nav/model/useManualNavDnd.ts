@@ -19,14 +19,12 @@ interface UseManualNavDndOptions {
   state: ManualNavState;
   setState: React.Dispatch<React.SetStateAction<ManualNavState>>;
   categoryById: Map<string, Category>;
-  setActiveCategoryId: (id: string) => void;
 }
 
 export function useManualNavDnd({
   state,
   setState,
   categoryById,
-  setActiveCategoryId,
 }: UseManualNavDndOptions) {
   const {
     sensors,
@@ -127,7 +125,6 @@ export function useManualNavDnd({
         action.resolution.toCategoryId,
         action.resolution.toIndex,
       );
-      setActiveCategoryId(action.resolution.toCategoryId);
     },
     [
       categoriesRef,
@@ -136,7 +133,6 @@ export function useManualNavDnd({
       moveLink,
       reorderLink,
       resetDragState,
-      setActiveCategoryId,
       setState,
     ],
   );

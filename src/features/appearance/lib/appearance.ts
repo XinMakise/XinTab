@@ -1,10 +1,18 @@
-import { appearancePresets } from "./appearancePresets";
+import { emitAppLayoutScaleChange } from "@/shared/lib/appScale";
 import {
   getSurfaceMaterialTokens,
   normalizeSurfaceMaterial,
 } from "@/shared/lib/surfaceMaterial";
+import { appearancePresets } from "./appearancePresets";
+import {
+  getAppearanceLayoutMetrics,
+  normalizeUiScale,
+  normalizeUiScaleMode,
+  scaleCssPx,
+} from "./appearanceScale";
 import {
   defaultAppearance,
+  normalizeAppearanceSettings,
   saveAppearance,
 } from "./appearanceStorage";
 import type { AppearanceSettings, ColorVars } from "./appearanceTypes";
@@ -15,11 +23,31 @@ export type {
   AppearanceSettings,
   ColorVars,
   FontChoice,
+  LayoutDensity,
   ThemeMode,
+  UIScaleMode,
 } from "./appearanceTypes";
 export { APPEARANCE_STORAGE_KEY } from "./appearanceTypes";
 export { appearancePresets } from "./appearancePresets";
-export { defaultAppearance, loadAppearance, saveAppearance } from "./appearanceStorage";
+export {
+  LAYOUT_DENSITY_OPTIONS,
+  UI_SCALE_MAX,
+  UI_SCALE_MIN,
+  UI_SCALE_MODE_OPTIONS,
+  getAppearanceLayoutMetrics,
+  normalizeLayoutDensity,
+  normalizeUiScale,
+  normalizeUiScaleMode,
+  resolveAppearanceUiScale,
+  resolveAutoUiScale,
+} from "./appearanceScale";
+export {
+  defaultAppearance,
+  loadAppearance,
+  normalizeAppearanceSettings,
+  saveAppearance,
+} from "./appearanceStorage";
+
 let currentAppearance: AppearanceSettings = defaultAppearance();
 let currentBackgroundImageDataUrl: string | null = null;
 const listeners = new Set<(next: AppearanceSettings) => void>();
@@ -37,16 +65,34 @@ export async function setCurrentAppearance(
   next: AppearanceSettings,
   opts?: { persist?: boolean; backgroundImageDataUrl?: string | null },
 ): Promise<void> {
-  currentAppearance = next;
+  currentAppearance = normalizeAppearanceSettings(next);
 
   // If caller provides undefined, keep current background; if null, clear.
   if (Object.prototype.hasOwnProperty.call(opts ?? {}, "backgroundImageDataUrl")) {
     currentBackgroundImageDataUrl = opts?.backgroundImageDataUrl ?? null;
   }
 
-  applyAppearance(next, { backgroundImageDataUrl: currentBackgroundImageDataUrl });
-  listeners.forEach((l) => l(next));
-  if (opts?.persist) await saveAppearance(next);
+  applyAppearance(currentAppearance, { backgroundImageDataUrl: currentBackgroundImageDataUrl });
+  listeners.forEach((l) => l(currentAppearance));
+  if (opts?.persist) await saveAppearance(currentAppearance);
+}
+
+export function refreshCurrentAppearanceLayout(): void {
+  if (normalizeUiScaleMode(currentAppearance.uiScaleMode) !== "auto") return;
+  applyAppearance(currentAppearance, { backgroundImageDataUrl: currentBackgroundImageDataUrl });
+}
+
+export function subscribeAppearanceLayoutEnvironment(): () => void {
+  if (typeof window === "undefined") return () => {};
+
+  const handleChange = () => refreshCurrentAppearanceLayout();
+  window.addEventListener("resize", handleChange);
+  window.visualViewport?.addEventListener("resize", handleChange);
+
+  return () => {
+    window.removeEventListener("resize", handleChange);
+    window.visualViewport?.removeEventListener("resize", handleChange);
+  };
 }
 
 function setCssVar(name: string, value: string) {
@@ -150,35 +196,43 @@ export function applyAppearance(
   const categoryButtonOpacity = Number.isFinite(settings.categoryButtonOpacity)
     ? settings.categoryButtonOpacity
     : 1;
+  const layoutMetrics = getAppearanceLayoutMetrics(settings);
+  const baseLeftCategoryWidth = Math.min(
+    220,
+    Math.max(120, settings.leftCategoryWidthPx ?? 192),
+  );
 
   setCssVar("--radius", `${Math.max(0, settings.radiusRem)}rem`);
-  setCssVar(
-    "--app-font-scale",
-    String(Math.min(1.25, Math.max(0.9, settings.fontScale)))
-  );
+  setCssVar("--app-ui-scale", String(layoutMetrics.uiScale));
+  setCssVar("--app-density-scale", String(layoutMetrics.densityScale));
+  setCssVar("--app-font-scale", String(normalizeUiScale(layoutMetrics.uiScale)));
+  setCssVar("--app-link-card-min-width", layoutMetrics.linkCardMinWidth);
+  setCssVar("--app-link-card-icon-only-size", layoutMetrics.linkCardIconOnlySize);
+  setCssVar("--app-recent-visits-card-scale", String(layoutMetrics.contentScale));
+  setCssVar("--app-recent-visits-min-column-width", layoutMetrics.recentVisitsMinColumnWidth);
   setCssVar(
     "--app-card-opacity",
-    String(Math.min(1, Math.max(0, settings.cardOpacity)))
+    String(Math.min(1, Math.max(0, settings.cardOpacity))),
   );
   setCssVar(
     "--app-category-button-opacity",
-    String(Math.min(1, Math.max(0, categoryButtonOpacity)))
+    String(Math.min(1, Math.max(0, categoryButtonOpacity))),
   );
   setCssVar("--app-card-material-filter", cardMaterialTokens.filter);
   setCssVar("--app-card-material-overlay", cardMaterialTokens.overlay);
   setCssVar(
     "--app-left-category-width",
-    `${Math.min(220, Math.max(120, settings.leftCategoryWidthPx ?? 192))}px`
+    scaleCssPx(baseLeftCategoryWidth, layoutMetrics.uiScale),
   );
   setCssVar(
     "--app-topnav-opacity",
-    String(Math.min(1, Math.max(0, settings.topNavOpacity ?? 0.8)))
+    String(Math.min(1, Math.max(0, settings.topNavOpacity ?? 0.8))),
   );
   setCssVar("--app-topnav-material-filter", topNavMaterialTokens.filter);
   setCssVar("--app-topnav-material-overlay", topNavMaterialTokens.overlay);
   setCssVar(
     "--app-searchbar-opacity",
-    String(Math.min(1, Math.max(0, settings.searchBarOpacity ?? 0.8)))
+    String(Math.min(1, Math.max(0, settings.searchBarOpacity ?? 0.8))),
   );
   setCssVar("--app-searchbar-material-filter", searchBarMaterialTokens.filter);
   setCssVar("--app-searchbar-material-overlay", searchBarMaterialTokens.overlay);
@@ -188,7 +242,7 @@ export function applyAppearance(
       ? "ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif"
       : settings.font === "crimson_pro"
         ? "'Crimson Pro', ui-serif, Georgia, Cambria, 'Times New Roman', Times, serif"
-        : "'DM Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif"
+        : "'DM Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif",
   );
 
   const dataUrl = opts?.backgroundImageDataUrl ?? null;
@@ -204,4 +258,6 @@ export function applyAppearance(
     document.body.style.backgroundPosition = "center";
     document.body.style.backgroundAttachment = "fixed";
   }
+
+  emitAppLayoutScaleChange();
 }
