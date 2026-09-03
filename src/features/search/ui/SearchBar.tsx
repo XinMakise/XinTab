@@ -225,6 +225,7 @@ export function SearchBar({ onSettingsChange }: SearchBarProps) {
                   <img
                     src={activeEngine.icon}
                     alt=""
+                    referrerPolicy="no-referrer"
                     className="h-4 w-4"
                     onError={(e) => {
                       (e.target as HTMLImageElement).style.display = "none";
@@ -247,6 +248,7 @@ export function SearchBar({ onSettingsChange }: SearchBarProps) {
                       <img
                         src={engine.icon}
                         alt=""
+                        referrerPolicy="no-referrer"
                         className="h-4 w-4"
                         onError={(e) => {
                           (e.target as HTMLImageElement).style.display = "none";

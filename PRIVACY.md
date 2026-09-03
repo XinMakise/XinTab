@@ -24,13 +24,18 @@ XinTab 使用以下 Chrome 权限：
 
 ## 网络请求
 
-XinTab 默认会连接站点候选目录服务，并尝试从你保存的网站自身地址读取公开图标文件：
+当你打开「添加网站」中的「推荐网站」时，XinTab 会请求站点候选目录服务，结果仅缓存于当前会话：
 
 - `https://xintab-site-catalog.pages.dev`
 
-目录服务用于获取推荐网站和推荐图标；网站自身图标请求通常访问 `/favicon.ico`、`/apple-touch-icon.png` 等公开路径，因此对应网站可能收到图标请求。
+XinTab 还会从以下来源加载站点图标：
+
+- 新标签页加载时会请求内置搜索引擎（必应、百度、Google、DuckDuckGo）的官方图标（其站点 `/favicon.ico` 等公开路径）。
+- 默认会尝试从你保存的网站自身地址读取公开图标文件（通常为 `/favicon.ico`、`/apple-touch-icon.png` 等公开路径），因此对应网站可能收到图标请求。
 
 “第三方图标服务”默认关闭。开启后，XinTab 可能向 Google Favicons、Simple Icons、favicon.im 请求站点图标。这些服务可能接收到对应站点域名。
+
+所有图标请求均不带 Referer 信息。
 
 ## 导入与导出
 
