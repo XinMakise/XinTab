@@ -28,8 +28,10 @@ function isLocalFallbackMarker(value: unknown): boolean {
   );
 }
 
-function isPerItemQuotaError(message: string): boolean {
-  return /QUOTA_BYTES_PER_ITEM|MAX_ITEM_SIZE/i.test(message);
+function isQuotaError(message: string): boolean {
+  // 匹配单项配额 (QUOTA_BYTES_PER_ITEM / MAX_ITEM_SIZE) 与总配额 (QUOTA_BYTES)，
+  // 但排除写入频次错误 (MAX_WRITE_OPERATIONS_PER_MINUTE 等)。
+  return /QUOTA_BYTES|MAX_ITEM_SIZE/i.test(message);
 }
 
 function getBrowserLocalStorageItem<T>(key: string): T | null {
@@ -67,7 +69,7 @@ async function setChromeStorageItem<T>(areaName: "sync" | "local", key: string, 
     area.set({ [key]: value }, () => {
       if (c?.runtime?.lastError) {
         const msg = c.runtime.lastError.message ?? "存储失败";
-        if (isPerItemQuotaError(msg)) {
+        if (isQuotaError(msg)) {
           reject(new StorageQuotaError(`存储配额不足: ${msg}`));
         } else {
           reject(new Error(msg));

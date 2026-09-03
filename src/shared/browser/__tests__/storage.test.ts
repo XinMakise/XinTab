@@ -120,6 +120,33 @@ describe("storage", () => {
     await expect(storage.get("oversized")).resolves.toEqual(oversizedPayload);
   });
 
+  it("falls back to chrome.storage.local when the sync total quota is exceeded", async () => {
+    const { chrome, localStore, syncStore } = createChromeStorageMock();
+    const originalSyncSet = chrome.storage!.sync!.set;
+    let syncSetCalls = 0;
+    chrome.storage!.sync!.set = (items, callback) => {
+      syncSetCalls += 1;
+      if (syncSetCalls === 1) {
+        chrome.runtime!.lastError = { message: "QUOTA_BYTES quota exceeded" };
+        callback();
+        delete chrome.runtime!.lastError;
+        return;
+      }
+      originalSyncSet(items, callback);
+    };
+    setGlobalChrome(chrome);
+
+    const payload = { theme: "dark" };
+
+    await storage.set("prefs", payload);
+
+    expect(localStore.prefs).toEqual(payload);
+    expect(syncStore.prefs).toEqual({
+      __xintabStorageLocation: "__xintab_chrome_storage_local__",
+    });
+    await expect(storage.get("prefs")).resolves.toEqual(payload);
+  });
+
   it("throws StorageQuotaError when a chrome sync item exceeds the limit and local storage is unavailable", async () => {
     const { chrome } = createChromeStorageMock();
     delete chrome.storage?.local;
