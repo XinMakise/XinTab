@@ -176,6 +176,31 @@ describe("parseImportFile", () => {
     expect(() => parseImportFile(invalidCategoryId)).toThrow("分类 ID不能包含字符 :");
   });
 
+  it("treats a null searchSettings section as missing instead of resetting to defaults", () => {
+    const raw = JSON.stringify({
+      version: 1,
+      exportedAt: "2026-03-30T00:00:00.000Z",
+      categories: [],
+      searchSettings: null,
+    });
+
+    const { data, preview } = parseImportFile(raw);
+
+    expect(data.searchSettings).toBeUndefined();
+    expect(preview.hasSearchSettings).toBe(false);
+  });
+
+  it("rejects a non-object searchSettings section", () => {
+    const raw = JSON.stringify({
+      version: 1,
+      exportedAt: "2026-03-30T00:00:00.000Z",
+      categories: [],
+      searchSettings: "yes-please",
+    });
+
+    expect(() => parseImportFile(raw)).toThrow("搜索设置格式错误");
+  });
+
   it("normalizes malformed optional search settings", () => {
     const raw = JSON.stringify({
       version: 1,

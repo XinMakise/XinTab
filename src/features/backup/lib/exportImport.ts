@@ -330,7 +330,12 @@ export function parseImportFile(jsonString: string): { data: ExportData; preview
   }
   if (data.ui !== undefined) data.ui = normalizeImportedManualUi(data.ui);
 
-  if (data.searchSettings !== undefined) {
+  if (data.searchSettings === null) {
+    delete data.searchSettings;
+  } else if (data.searchSettings !== undefined) {
+    if (!isRecord(data.searchSettings)) {
+      throw new Error("搜索设置格式错误");
+    }
     data.searchSettings = normalizeSearchSettings(data.searchSettings);
   }
 

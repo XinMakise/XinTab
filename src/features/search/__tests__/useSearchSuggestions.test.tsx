@@ -94,6 +94,34 @@ describe("useSearchSuggestions", () => {
     expect(result.current.suggestions.map((item) => item.id)).toEqual([nextItem.id]);
   });
 
+  it("keeps in-flight suggestions when the query reverts inside the debounce window", async () => {
+    const history = deferred<SearchSuggestionItem[]>();
+    const bookmarks = deferred<SearchSuggestionItem[]>();
+    const gitItem = historySuggestion("git");
+    searchHistorySuggestionsMock.mockReturnValueOnce(history.promise);
+    searchBookmarkSuggestionsMock.mockReturnValueOnce(bookmarks.promise);
+    const { result, rerender } = renderHook(({ query }) => useSearchSuggestions(query), {
+      initialProps: { query: "git" },
+    });
+
+    await act(async () => {
+      vi.advanceTimersByTime(150);
+    });
+    rerender({ query: "gith" });
+    rerender({ query: "git" });
+    expect(result.current.suggestions).toEqual([]);
+
+    await act(async () => {
+      vi.advanceTimersByTime(150);
+      history.resolve([gitItem]);
+      bookmarks.resolve([]);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(result.current.suggestions.map((item) => item.id)).toEqual([gitItem.id]);
+  });
+
   it("keeps results from one source when the other source fails", async () => {
     const bookmarkItem: SearchSuggestionItem = {
       id: "bookmark:1",

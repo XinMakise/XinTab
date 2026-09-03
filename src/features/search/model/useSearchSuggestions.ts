@@ -44,7 +44,6 @@ export function useSearchSuggestions(
   latestQueryRef.current = trimmedQuery;
 
   useEffect(() => {
-    requestSeqRef.current += 1;
     setHistorySuggestions([]);
     setBookmarkSuggestions([]);
     setLoading(false);
