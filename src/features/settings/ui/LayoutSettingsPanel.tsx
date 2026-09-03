@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Card } from "@/shared/ui/primitives/card";
 import { Label } from "@/shared/ui/primitives/label";
 import { Slider } from "@/shared/ui/primitives/slider";
+import { toast } from "@/shared/ui/primitives/use-toast";
 import {
   AccordionContent,
   AccordionItem,
@@ -82,6 +83,11 @@ function useAppearanceLayoutSettings() {
       await saveAppearance(next);
     } catch (error) {
       console.warn("Failed to save appearance layout settings", error);
+      toast({
+        title: "外观设置保存失败",
+        description: error instanceof Error ? error.message : "浏览器存储不可用",
+        variant: "destructive",
+      });
     }
   }, []);
 
