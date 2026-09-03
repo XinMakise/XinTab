@@ -85,7 +85,11 @@ function useAppearanceLayoutSettings() {
     }
   }, []);
 
-  return { appearance, persist };
+  const preview = useCallback((next: AppearanceSettings) => {
+    void setCurrentAppearance(next, { persist: false });
+  }, []);
+
+  return { appearance, preview, persist };
 }
 
 function LayoutSliderField({
@@ -98,6 +102,7 @@ function LayoutSliderField({
   disabled = false,
   helperText,
   onValueChange,
+  onValueCommit,
 }: {
   label: string;
   displayValue: string;
@@ -108,6 +113,7 @@ function LayoutSliderField({
   disabled?: boolean;
   helperText?: string;
   onValueChange: (value: number) => void;
+  onValueCommit?: (value: number) => void;
 }) {
   return (
     <div className="space-y-2">
@@ -122,6 +128,9 @@ function LayoutSliderField({
         step={step}
         disabled={disabled}
         onValueChange={(next) => onValueChange(next[0] ?? value)}
+        onValueCommit={onValueCommit
+          ? (next) => onValueCommit(next[0] ?? value)
+          : undefined}
       />
       {helperText ? (
         <p className="text-xs text-muted-foreground">{helperText}</p>
@@ -145,7 +154,7 @@ export function LayoutSettingsPanel({
   columnsPerRow?: number;
   onColumnsPerRowChange?: (columns: number) => void;
 }) {
-  const { appearance, persist } = useAppearanceLayoutSettings();
+  const { appearance, preview, persist } = useAppearanceLayoutSettings();
 
   if (!onLayoutChange) return null;
 
@@ -252,6 +261,12 @@ export function LayoutSettingsPanel({
               disabled={leftWidthDisabled}
               helperText={leftWidthDisabled ? "切换为左侧竖向布局后生效。" : "用于控制左侧分类栏的占宽。"}
               onValueChange={(value) =>
+                preview({
+                  ...appearance,
+                  leftCategoryWidthPx: normalizeLeftCategoryWidth(value),
+                })
+              }
+              onValueCommit={(value) =>
                 void persist({
                   ...appearance,
                   leftCategoryWidthPx: normalizeLeftCategoryWidth(value),

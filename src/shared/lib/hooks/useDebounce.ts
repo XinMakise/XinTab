@@ -5,6 +5,7 @@ export function useDebouncedCallback<TArgs extends unknown[]>(
   delay: number,
 ): (...args: TArgs) => void {
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingArgsRef = useRef<TArgs | null>(null);
   const callbackRef = useRef(callback);
 
   useEffect(() => {
@@ -13,19 +14,29 @@ export function useDebouncedCallback<TArgs extends unknown[]>(
 
   useEffect(() => {
     return () => {
-      if (timeoutRef.current) {
+      if (timeoutRef.current !== null) {
         clearTimeout(timeoutRef.current);
+        timeoutRef.current = null;
+      }
+      if (pendingArgsRef.current) {
+        const args = pendingArgsRef.current;
+        pendingArgsRef.current = null;
+        callbackRef.current(...args);
       }
     };
   }, []);
 
   const debouncedCallback = useCallback(
     (...args: TArgs) => {
-      if (timeoutRef.current) {
+      pendingArgsRef.current = args;
+      if (timeoutRef.current !== null) {
         clearTimeout(timeoutRef.current);
       }
       timeoutRef.current = setTimeout(() => {
-        callbackRef.current(...args);
+        timeoutRef.current = null;
+        const pendingArgs = pendingArgsRef.current;
+        pendingArgsRef.current = null;
+        if (pendingArgs) callbackRef.current(...pendingArgs);
       }, delay);
     },
     [delay],

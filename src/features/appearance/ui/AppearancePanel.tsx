@@ -76,6 +76,8 @@ function AppearanceSlider({
 
   onValueChange,
 
+  onValueCommit,
+
 }: {
 
   label: string;
@@ -91,6 +93,8 @@ function AppearanceSlider({
   step: number;
 
   onValueChange: (v: number) => void;
+
+  onValueCommit: (v: number) => void;
 
 }) {
 
@@ -117,6 +121,8 @@ function AppearanceSlider({
         step={step}
 
         onValueChange={(v) => onValueChange(v[0] ?? value)}
+
+        onValueCommit={(v) => onValueCommit(v[0] ?? value)}
 
       />
 
@@ -303,6 +309,8 @@ export function AppearancePanel() {
     bgInputId,
 
     bgInputRef,
+
+    preview,
 
     persist,
 
@@ -568,7 +576,9 @@ export function AppearancePanel() {
 
                 step={0.05}
 
-                onValueChange={(v) => void persist({ ...appearance, radiusRem: v })}
+                onValueChange={(v) => preview({ ...appearance, radiusRem: v })}
+
+                onValueCommit={(v) => void persist({ ...appearance, radiusRem: v })}
 
               />
 
@@ -640,7 +650,9 @@ export function AppearancePanel() {
 
                 step={0.01}
 
-                onValueChange={(v) => void persist({ ...appearance, fontScale: v })}
+                onValueChange={(v) => preview({ ...appearance, fontScale: v })}
+
+                onValueCommit={(v) => void persist({ ...appearance, fontScale: v })}
 
               />
 
@@ -730,6 +742,18 @@ export function AppearancePanel() {
 
                 onValueChange={(v) =>
 
+                  preview({
+
+                    ...appearance,
+
+                    cardOpacity: Math.min(1, Math.max(0, v / 100)),
+
+                  })
+
+                }
+
+                onValueCommit={(v) =>
+
                   void persist({
 
                     ...appearance,
@@ -759,6 +783,18 @@ export function AppearancePanel() {
                 step={1}
 
                 onValueChange={(v) =>
+
+                  preview({
+
+                    ...appearance,
+
+                    categoryButtonOpacity: Math.min(1, Math.max(0, v / 100)),
+
+                  })
+
+                }
+
+                onValueCommit={(v) =>
 
                   void persist({
 
@@ -846,6 +882,18 @@ export function AppearancePanel() {
 
                 onValueChange={(v) =>
 
+                  preview({
+
+                    ...appearance,
+
+                    topNavOpacity: Math.min(1, Math.max(0, v / 100)),
+
+                  })
+
+                }
+
+                onValueCommit={(v) =>
+
                   void persist({
 
                     ...appearance,
@@ -897,6 +945,18 @@ export function AppearancePanel() {
                 step={1}
 
                 onValueChange={(v) =>
+
+                  preview({
+
+                    ...appearance,
+
+                    searchBarOpacity: Math.min(1, Math.max(0, v / 100)),
+
+                  })
+
+                }
+
+                onValueCommit={(v) =>
 
                   void persist({
 

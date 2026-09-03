@@ -1,17 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { APPEARANCE_STORAGE_KEY } from "@/features/appearance";
+import { MANUAL_NAV_STORAGE_KEY } from "@/features/manual-nav/model/manualNavStateShared";
 import { SEARCH_SETTINGS_KEY, SEARCH_SUGGESTIONS_OPACITY_DEFAULT } from "@/features/search";
 
 const storageSetMock = vi.fn();
+const storageGetMock = vi.fn();
+const storageRemoveMock = vi.fn();
 const saveAppearanceMock = vi.fn();
 const setCurrentAppearanceMock = vi.fn();
 const loadAppearanceMock = vi.fn();
+const getBackgroundImageDataUrlMock = vi.fn();
 const setBackgroundImageDataUrlMock = vi.fn();
+const removeBackgroundImageMock = vi.fn();
 
 vi.mock("@/shared/browser/storage", () => ({
   storage: {
     set: (...args: Parameters<typeof storageSetMock>) => storageSetMock(...args),
-    get: vi.fn(),
+    get: (...args: Parameters<typeof storageGetMock>) => storageGetMock(...args),
+    remove: (...args: Parameters<typeof storageRemoveMock>) => storageRemoveMock(...args),
   },
 }));
 
@@ -43,6 +50,7 @@ vi.mock("@/features/appearance", () => {
   });
 
   return {
+    APPEARANCE_STORAGE_KEY: "appearance",
     defaultAppearance: createDefaultAppearance,
     loadAppearance: (...args: Parameters<typeof loadAppearanceMock>) => loadAppearanceMock(...args),
     normalizeAppearanceSettings: (value: unknown) => {
@@ -70,9 +78,12 @@ vi.mock("@/features/appearance", () => {
 
 vi.mock("@/features/appearance/lib/backgroundImageStore", () => ({
   APPEARANCE_BG_KEY: "appearance_bg",
-  getBackgroundImageDataUrl: vi.fn(),
+  getBackgroundImageDataUrl: (...args: Parameters<typeof getBackgroundImageDataUrlMock>) =>
+    getBackgroundImageDataUrlMock(...args),
   setBackgroundImageDataUrl: (...args: Parameters<typeof setBackgroundImageDataUrlMock>) =>
     setBackgroundImageDataUrlMock(...args),
+  removeBackgroundImage: (...args: Parameters<typeof removeBackgroundImageMock>) =>
+    removeBackgroundImageMock(...args),
 }));
 
 import { executeImport, parseImportFile } from "@/features/backup/lib/exportImport";
@@ -139,11 +150,66 @@ describe("parseImportFile", () => {
 
     expect(() => parseImportFile(raw)).toThrow("背景图片格式错误");
   });
+
+  it("rejects duplicate IDs and IDs containing the DnD separator", () => {
+    const duplicateLinkIds = JSON.stringify({
+      version: 1,
+      categories: [
+        {
+          id: "cat-1",
+          name: "常用",
+          links: [{ id: "link-1", title: "A", url: "https://a.example" }],
+        },
+        {
+          id: "cat-2",
+          name: "学习",
+          links: [{ id: "link-1", title: "B", url: "https://b.example" }],
+        },
+      ],
+    });
+    const invalidCategoryId = JSON.stringify({
+      version: 1,
+      categories: [{ id: "cat:1", name: "常用", links: [] }],
+    });
+
+    expect(() => parseImportFile(duplicateLinkIds)).toThrow("链接 ID 重复: link-1");
+    expect(() => parseImportFile(invalidCategoryId)).toThrow("分类 ID不能包含字符 :");
+  });
+
+  it("normalizes malformed optional search settings", () => {
+    const raw = JSON.stringify({
+      version: 1,
+      categories: [],
+      searchSettings: {
+        activeEngineId: "missing",
+        customEngines: [
+          { id: "unsafe", name: "Unsafe", urlTemplate: "javascript:{query}" },
+        ],
+        showSearchBar: "yes",
+      },
+    });
+
+    const { data } = parseImportFile(raw);
+
+    expect(data.searchSettings).toEqual(expect.objectContaining({
+      activeEngineId: "bing",
+      customEngines: [],
+      showSearchBar: true,
+    }));
+  });
 });
 
 describe("executeImport", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    storageGetMock.mockResolvedValue(null);
+    storageSetMock.mockResolvedValue(undefined);
+    storageRemoveMock.mockResolvedValue(undefined);
+    saveAppearanceMock.mockResolvedValue(undefined);
+    setCurrentAppearanceMock.mockResolvedValue(undefined);
+    getBackgroundImageDataUrlMock.mockResolvedValue(null);
+    setBackgroundImageDataUrlMock.mockResolvedValue(undefined);
+    removeBackgroundImageMock.mockResolvedValue(undefined);
     loadAppearanceMock.mockResolvedValue({
       mode: "preset",
       themeMode: "light",
@@ -191,6 +257,7 @@ describe("executeImport", () => {
       categories: importData.categories,
       ui: importData.ui,
     });
+    expect(storageSetMock).toHaveBeenCalledWith(MANUAL_NAV_STORAGE_KEY, nextState);
     expect(storageSetMock).toHaveBeenCalledWith(SEARCH_SETTINGS_KEY, {
       activeEngineId: "google",
       customEngines: [],
@@ -252,7 +319,8 @@ describe("executeImport", () => {
       },
     ]);
     expect(nextState.ui).toEqual(currentState.ui);
-    expect(storageSetMock).not.toHaveBeenCalled();
+    expect(storageSetMock).toHaveBeenCalledTimes(1);
+    expect(storageSetMock).toHaveBeenCalledWith(MANUAL_NAV_STORAGE_KEY, nextState);
     expect(saveAppearanceMock).not.toHaveBeenCalled();
   });
 
@@ -347,5 +415,46 @@ describe("executeImport", () => {
     expect(setBackgroundImageDataUrlMock.mock.invocationCallOrder[0]).toBeLessThan(
       setCurrentAppearanceMock.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,
     );
+  });
+
+  it("restores all touched storage when a later import write fails", async () => {
+    const previousState = {
+      categories: [{ id: "old", name: "旧分类", links: [] }],
+      ui: { categoryLayout: "top" as const },
+    };
+    const previousSearch = {
+      activeEngineId: "google",
+      customEngines: [],
+      showSearchBar: true,
+      showSearchSuggestions: true,
+      suggestionsOpacity: 92,
+      suggestionsMaterial: "transparent" as const,
+    };
+    const previousAppearance = { mode: "preset", themeMode: "light" };
+    storageGetMock.mockImplementation((key: string) => Promise.resolve({
+      [MANUAL_NAV_STORAGE_KEY]: previousState,
+      [SEARCH_SETTINGS_KEY]: previousSearch,
+      [APPEARANCE_STORAGE_KEY]: previousAppearance,
+      bookmarks_ui_v1: null,
+    }[key] ?? null));
+    saveAppearanceMock.mockRejectedValueOnce(new Error("appearance write failed"));
+
+    const importData = {
+      version: 1 as const,
+      exportedAt: "2026-03-30T00:00:00.000Z",
+      categories: [{ id: "new", name: "新分类", links: [] }],
+      searchSettings: { activeEngineId: "bing", customEngines: [], showSearchBar: false },
+      appearance: { mode: "preset" as const, themeMode: "dark" as const },
+      backgroundImage: "data:image/png;base64,aGVsbG8=",
+    };
+
+    await expect(executeImport(importData as never, "overwrite", previousState))
+      .rejects.toThrow("appearance write failed");
+
+    expect(storageSetMock).toHaveBeenCalledWith(MANUAL_NAV_STORAGE_KEY, previousState);
+    expect(storageSetMock).toHaveBeenCalledWith(SEARCH_SETTINGS_KEY, previousSearch);
+    expect(storageSetMock).toHaveBeenCalledWith(APPEARANCE_STORAGE_KEY, previousAppearance);
+    expect(removeBackgroundImageMock).toHaveBeenCalledWith("appearance_bg");
+    expect(setCurrentAppearanceMock).not.toHaveBeenCalled();
   });
 });

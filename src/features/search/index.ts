@@ -5,6 +5,7 @@ export {
   buildSearchUrl,
   defaultSearchSettings,
   getAllEngines,
+  isValidSearchEngineUrlTemplate,
   normalizeSearchSettings,
   normalizeSearchSuggestionsOpacity,
   PRESET_SEARCH_ENGINES,

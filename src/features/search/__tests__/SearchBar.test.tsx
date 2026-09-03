@@ -91,6 +91,7 @@ describe("SearchBar", () => {
       expect(openMock).toHaveBeenCalledWith(
         "https://www.google.com/search?q=react%20hooks",
         "_blank",
+        "noopener,noreferrer",
       );
     });
   });
@@ -194,7 +195,11 @@ describe("SearchBar", () => {
     const option = await screen.findByRole("option", { name: /GitHub OpenAI/ });
     fireEvent.click(option);
 
-    expect(openMock).toHaveBeenCalledWith("https://github.com/openai", "_blank");
+    expect(openMock).toHaveBeenCalledWith(
+      "https://github.com/openai",
+      "_blank",
+      "noopener,noreferrer",
+    );
   });
 
   it("opens the highlighted suggestion on Enter after keyboard navigation", async () => {
@@ -233,7 +238,11 @@ describe("SearchBar", () => {
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter" });
 
-    expect(openMock).toHaveBeenCalledWith("https://github.com/openai", "_blank");
+    expect(openMock).toHaveBeenCalledWith(
+      "https://github.com/openai",
+      "_blank",
+      "noopener,noreferrer",
+    );
   });
 
   it("submits a normal search on Enter when suggestions are visible but not selected", async () => {
@@ -271,7 +280,11 @@ describe("SearchBar", () => {
 
     fireEvent.keyDown(input, { key: "Enter" });
 
-    expect(openMock).toHaveBeenCalledWith("https://www.bing.com/search?q=git", "_blank");
+    expect(openMock).toHaveBeenCalledWith(
+      "https://www.bing.com/search?q=git",
+      "_blank",
+      "noopener,noreferrer",
+    );
   });
 
   it("clears the active suggestion after the query changes", async () => {
@@ -314,6 +327,7 @@ describe("SearchBar", () => {
     expect(openMock).toHaveBeenCalledWith(
       "https://www.bing.com/search?q=git%20hooks",
       "_blank",
+      "noopener,noreferrer",
     );
   });
 

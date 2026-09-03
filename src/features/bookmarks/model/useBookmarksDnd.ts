@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback } from "react";
 import {
   type DragEndEvent,
 } from "@dnd-kit/core";
@@ -44,11 +44,9 @@ export function useBookmarksDnd({
     categoryById,
   });
 
-  const snapshotRef = useRef<Category[]>([]);
-
   const rollback = useCallback(
-    (err: unknown) => {
-      setCategories(snapshotRef.current);
+    (snapshot: Category[], err: unknown) => {
+      setCategories(snapshot);
       toast({
         title: "操作失败",
         description: err instanceof Error ? err.message : "未知错误",
@@ -82,7 +80,7 @@ export function useBookmarksDnd({
         return;
       }
 
-      snapshotRef.current = categoriesRef.current;
+      const snapshot = categoriesRef.current;
 
       if (action.resolution.kind === "same-category") {
         const { categoryId, fromIndex, toIndex } = action.resolution;
@@ -101,7 +99,7 @@ export function useBookmarksDnd({
         moveBookmark(action.linkId, {
           parentId: categoryId,
           index: toIndex,
-        }).catch(rollback);
+        }).catch((error) => rollback(snapshot, error));
         return;
       }
 
@@ -120,7 +118,7 @@ export function useBookmarksDnd({
       moveBookmark(action.linkId, {
         parentId: toCategoryId,
         index: toIndex,
-      }).catch(rollback);
+      }).catch((error) => rollback(snapshot, error));
     },
     [
       categoriesRef,

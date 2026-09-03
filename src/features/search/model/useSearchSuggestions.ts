@@ -40,8 +40,15 @@ export function useSearchSuggestions(
   const [bookmarkSuggestions, setBookmarkSuggestions] = useState<SearchSuggestionItem[]>([]);
   const [loading, setLoading] = useState(false);
   const requestSeqRef = useRef(0);
+  const latestQueryRef = useRef(trimmedQuery);
+  latestQueryRef.current = trimmedQuery;
 
   useEffect(() => {
+    requestSeqRef.current += 1;
+    setHistorySuggestions([]);
+    setBookmarkSuggestions([]);
+    setLoading(false);
+
     if (!trimmedQuery) {
       setDebouncedQuery("");
       return;
@@ -67,18 +74,29 @@ export function useSearchSuggestions(
     const bookmarkLimit = options.bookmarkLimit ?? DEFAULT_BOOKMARK_SUGGESTION_LIMIT;
     setLoading(true);
 
-    Promise.all([
+    const historyRequest =
       searchHistorySuggestions(
         debouncedQuery,
         historyLimit * SEARCH_SUGGESTION_CANDIDATE_MULTIPLIER,
-      ),
+      ).catch((error) => {
+        console.warn("Failed to load history search suggestions", error);
+        return [];
+      });
+    const bookmarkRequest =
       searchBookmarkSuggestions(
         debouncedQuery,
         bookmarkLimit * SEARCH_SUGGESTION_CANDIDATE_MULTIPLIER,
-      ),
-    ])
+      ).catch((error) => {
+        console.warn("Failed to load bookmark search suggestions", error);
+        return [];
+      });
+
+    Promise.all([historyRequest, bookmarkRequest])
       .then(([historyItems, bookmarkItems]) => {
-        if (requestSeq !== requestSeqRef.current) return;
+        if (
+          requestSeq !== requestSeqRef.current
+          || latestQueryRef.current !== debouncedQuery
+        ) return;
 
         const deduped = dedupeSuggestionCollections(historyItems, bookmarkItems, {
           historyLimit,
@@ -88,15 +106,11 @@ export function useSearchSuggestions(
         setHistorySuggestions(deduped.historySuggestions);
         setBookmarkSuggestions(deduped.bookmarkSuggestions);
       })
-      .catch((error) => {
-        console.warn("Failed to load search suggestions", error);
-        if (requestSeq !== requestSeqRef.current) return;
-
-        setHistorySuggestions([]);
-        setBookmarkSuggestions([]);
-      })
       .finally(() => {
-        if (requestSeq !== requestSeqRef.current) return;
+        if (
+          requestSeq !== requestSeqRef.current
+          || latestQueryRef.current !== debouncedQuery
+        ) return;
         setLoading(false);
       });
   }, [debouncedQuery, options.bookmarkLimit, options.historyLimit]);

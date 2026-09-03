@@ -126,36 +126,51 @@ function getSourceLabel(src: string): string {
   return "other";
 }
 
-const ICON_DEBUG: Array<{ label: string; result: string; ms: number; w: number; h: number; url: string }> = [];
+type IconDebugEntry = { label: string; result: string; ms: number; w: number; h: number; url: string };
+
+const ICON_DEBUG_MAX_ENTRIES = 200;
+const ICON_DEBUG: IconDebugEntry[] = [];
 const isDevRuntime = ((import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV ?? false) === true;
 if (isDevRuntime && typeof window !== "undefined") {
   (window as unknown as Record<string, unknown>).__iconDebug = ICON_DEBUG;
+}
+
+function recordIconDebug(entry: IconDebugEntry): void {
+  if (!isDevRuntime) return;
+  ICON_DEBUG.push(entry);
+  if (ICON_DEBUG.length > ICON_DEBUG_MAX_ENTRIES) {
+    ICON_DEBUG.splice(0, ICON_DEBUG.length - ICON_DEBUG_MAX_ENTRIES);
+  }
 }
 
 function preloadAutoIconCandidate(src: string): Promise<string | null> {
   if (typeof window === "undefined" || typeof window.Image === "undefined") {
     return Promise.resolve(null);
   }
-  const label = getSourceLabel(src);
-  const startTime = performance.now();
+  const label = isDevRuntime ? getSourceLabel(src) : "";
+  const startTime = isDevRuntime ? performance.now() : 0;
 
   return new Promise((resolve) => {
     const image = new window.Image();
     let settled = false;
     const timeoutId = window.setTimeout(() => {
-      const elapsed = Math.round(performance.now() - startTime);
-      ICON_DEBUG.push({ label, result: "timeout", ms: elapsed, w: 0, h: 0, url: src });
-      finish(null);
+      finish(null, "timeout");
     }, AUTO_ICON_LOAD_TIMEOUT_MS);
 
-    const finish = (value: string | null) => {
+    const finish = (value: string | null, result?: string) => {
       if (settled) return;
       settled = true;
       window.clearTimeout(timeoutId);
       image.onload = null;
       image.onerror = null;
-      const elapsed = Math.round(performance.now() - startTime);
-      ICON_DEBUG.push({ label, result: value ? "ok" : "fail", ms: elapsed, w: image.naturalWidth ?? 0, h: image.naturalHeight ?? 0, url: src });
+      recordIconDebug({
+        label,
+        result: result ?? (value ? "ok" : "fail"),
+        ms: isDevRuntime ? Math.round(performance.now() - startTime) : 0,
+        w: image.naturalWidth ?? 0,
+        h: image.naturalHeight ?? 0,
+        url: src,
+      });
       resolve(value);
     };
 

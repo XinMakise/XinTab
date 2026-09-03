@@ -28,6 +28,10 @@ function isLocalFallbackMarker(value: unknown): boolean {
   );
 }
 
+function isPerItemQuotaError(message: string): boolean {
+  return /QUOTA_BYTES_PER_ITEM|MAX_ITEM_SIZE/i.test(message);
+}
+
 function getBrowserLocalStorageItem<T>(key: string): T | null {
   const raw = localStorage.getItem(key);
   if (!raw) return null;
@@ -63,7 +67,7 @@ async function setChromeStorageItem<T>(areaName: "sync" | "local", key: string, 
     area.set({ [key]: value }, () => {
       if (c?.runtime?.lastError) {
         const msg = c.runtime.lastError.message ?? "存储失败";
-        if (msg.includes("QUOTA") || msg.includes("quota")) {
+        if (isPerItemQuotaError(msg)) {
           reject(new StorageQuotaError(`存储配额不足: ${msg}`));
         } else {
           reject(new Error(msg));
@@ -78,12 +82,18 @@ async function setChromeStorageItem<T>(areaName: "sync" | "local", key: string, 
 async function removeChromeStorageItem(areaName: "sync" | "local", key: string): Promise<void> {
   const c = getChrome();
   const area = c?.storage?.[areaName];
-  await new Promise<void>((resolve) => {
+  await new Promise<void>((resolve, reject) => {
     if (!area?.remove) {
       resolve();
       return;
     }
-    area.remove([key], () => resolve());
+    area.remove([key], () => {
+      if (c?.runtime?.lastError) {
+        reject(new Error(c.runtime.lastError.message ?? "删除存储数据失败"));
+        return;
+      }
+      resolve();
+    });
   });
 }
 

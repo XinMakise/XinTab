@@ -138,11 +138,11 @@ export function SearchBar({ onSettingsChange }: SearchBarProps) {
     const trimmed = query.trim();
     if (!trimmed) return;
     const url = buildSearchUrl(activeEngine, trimmed);
-    window.open(url, "_blank");
+    window.open(url, "_blank", "noopener,noreferrer");
   }, [query, activeEngine]);
 
   const handleOpenSuggestion = useCallback((item: SearchSuggestionItem) => {
-    window.open(item.url, "_blank");
+    window.open(item.url, "_blank", "noopener,noreferrer");
     setInputFocused(false);
     setActiveSuggestionIndex(-1);
   }, []);

@@ -69,7 +69,7 @@ describe("siteCandidateApi", () => {
     ).toThrow(SiteCandidateCatalogError);
   });
 
-  it("loads a remote catalog and stores a session cache", async () => {
+  it("loads a remote catalog, stores a session cache, and avoids eager icon preloading", async () => {
     const fetchImpl = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => validCatalog,
@@ -80,7 +80,7 @@ describe("siteCandidateApi", () => {
     expect(result.fromCache).toBe(false);
     expect(result.catalog.sites[0]?.id).toBe("github");
     expect(window.sessionStorage.length).toBe(1);
-    expect(imageConstructor).toHaveBeenCalledTimes(1);
+    expect(imageConstructor).not.toHaveBeenCalled();
     expect(buildAutoSiteIconCandidates("https://github.com")).toContain(
       "https://xintab-site-catalog.pages.dev/v1/icons/github.svg",
     );

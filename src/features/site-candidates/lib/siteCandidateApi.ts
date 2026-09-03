@@ -10,7 +10,6 @@ export const DEFAULT_SITE_CANDIDATE_CATALOG_URL =
 const SITE_CANDIDATE_CACHE_KEY = "xintab:site-candidates:catalog-cache:v1";
 const TRUSTED_CATALOG_ICON_HOST = "xintab-site-catalog.pages.dev";
 const DEFAULT_TIMEOUT_MS = 5000;
-const preloadedSiteCandidateIconUrls = new Set<string>();
 
 const siteIconSchema = z.union([
   z.object({
@@ -138,26 +137,6 @@ function isTrustedCatalogIconUrl(url: string): boolean {
   }
 }
 
-function preloadSiteCandidateIcons(catalog: SiteCandidateCatalog) {
-  if (typeof window === "undefined" || typeof window.Image === "undefined") return;
-
-  for (const site of catalog.sites) {
-    if (
-      site.icon?.type !== "image" ||
-      !isTrustedCatalogIconUrl(site.icon.url) ||
-      preloadedSiteCandidateIconUrls.has(site.icon.url)
-    ) {
-      continue;
-    }
-
-    preloadedSiteCandidateIconUrls.add(site.icon.url);
-    const image = new window.Image();
-    image.decoding = "async";
-    image.referrerPolicy = "no-referrer";
-    image.src = site.icon.url;
-  }
-}
-
 function registerSiteCandidateIcons(catalog: SiteCandidateCatalog) {
   registerCuratedSiteIconCandidates(
     catalog.sites
@@ -217,14 +196,12 @@ export async function loadSiteCandidateCatalog({
     const json = await fetchJsonWithTimeout(catalogUrl, timeoutMs, fetchImpl);
     const catalog = parseSiteCandidateCatalog(json);
     registerSiteCandidateIcons(catalog);
-    preloadSiteCandidateIcons(catalog);
     writeCachedCatalog(catalog);
     return { catalog, fromCache: false };
   } catch (error) {
     const cached = readCachedCatalog();
     if (cached) {
       registerSiteCandidateIcons(cached);
-      preloadSiteCandidateIcons(cached);
       return {
         catalog: cached,
         fromCache: true,

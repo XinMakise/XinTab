@@ -75,6 +75,10 @@ export function useAppearancePanel() {
     };
   }, []);
 
+  const preview = useCallback((next: AppearanceSettings) => {
+    void setCurrentAppearance(next, { persist: false });
+  }, []);
+
   const persist = useCallback(async (
     next: AppearanceSettings,
     opts?: PersistOptions,
@@ -162,6 +166,7 @@ export function useAppearancePanel() {
     bgPreview,
     bgInputId,
     bgInputRef,
+    preview,
     persist,
     openBackgroundPicker,
     removeBackground,

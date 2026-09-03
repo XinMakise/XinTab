@@ -129,4 +129,52 @@ describe("storage", () => {
 
     await expect(storage.set("oversized", oversizedPayload)).rejects.toBeInstanceOf(StorageQuotaError);
   });
+
+  it("propagates chrome runtime errors when removing data", async () => {
+    const { chrome } = createChromeStorageMock();
+    chrome.storage!.sync!.remove = (_keys, callback) => {
+      chrome.runtime!.lastError = { message: "remove failed" };
+      callback();
+      delete chrome.runtime!.lastError;
+    };
+    setGlobalChrome(chrome);
+
+    await expect(storage.remove("prefs")).rejects.toThrow("remove failed");
+  });
+
+  it("does not use local fallback for chrome write-frequency quota errors", async () => {
+    const { chrome, localStore } = createChromeStorageMock();
+    chrome.storage!.sync!.set = (_items, callback) => {
+      chrome.runtime!.lastError = {
+        message: "MAX_WRITE_OPERATIONS_PER_MINUTE quota exceeded",
+      };
+      callback();
+      delete chrome.runtime!.lastError;
+    };
+    setGlobalChrome(chrome);
+
+    await expect(storage.set("prefs", { theme: "dark" }))
+      .rejects.toThrow("MAX_WRITE_OPERATIONS_PER_MINUTE quota exceeded");
+    expect(localStore.prefs).toBeUndefined();
+  });
+
+  it("propagates marker cleanup failures during local fallback", async () => {
+    const { chrome, localStore } = createChromeStorageMock();
+    chrome.storage!.sync!.set = (_items, callback) => {
+      chrome.runtime!.lastError = { message: "marker write failed" };
+      callback();
+      delete chrome.runtime!.lastError;
+    };
+    chrome.storage!.sync!.remove = (_keys, callback) => {
+      chrome.runtime!.lastError = { message: "marker cleanup failed" };
+      callback();
+      delete chrome.runtime!.lastError;
+    };
+    setGlobalChrome(chrome);
+    const oversizedPayload = { value: "中".repeat(4000) };
+
+    await expect(storage.set("oversized", oversizedPayload))
+      .rejects.toThrow("marker cleanup failed");
+    expect(localStore.oversized).toEqual(oversizedPayload);
+  });
 });

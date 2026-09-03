@@ -4,6 +4,7 @@ import { Card } from "@/shared/ui/primitives/card";
 import { Label } from "@/shared/ui/primitives/label";
 import { Slider } from "@/shared/ui/primitives/slider";
 import { Switch } from "@/shared/ui/primitives/switch";
+import { toast } from "@/shared/ui/primitives/use-toast";
 import {
   AccordionContent,
   AccordionItem,
@@ -161,16 +162,39 @@ export function SearchSettingsPanel({
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
-  const saveSearchSettings = async (next: SearchSettings) => {
+  const previewSearchSettings = (next: SearchSettings) => {
     const normalized = applySearchSettings(next);
     setSearchSettings(normalized);
-    await persistSearchSettings(normalized);
+    return normalized;
+  };
+
+  const saveSearchSettings = async (next: SearchSettings) => {
+    const normalized = previewSearchSettings(next);
+    try {
+      await persistSearchSettings(normalized);
+    } catch (error) {
+      console.warn("Failed to save search settings", error);
+      toast({
+        title: "搜索设置保存失败",
+        description: error instanceof Error ? error.message : "浏览器存储不可用",
+        variant: "destructive",
+      });
+    }
   };
 
   const saveSiteIconSettings = async (next: SiteIconSettings) => {
     const normalized = applySiteIconSettings(next);
     setSiteIconSettings(normalized);
-    await persistSiteIconSettings(normalized);
+    try {
+      await persistSiteIconSettings(normalized);
+    } catch (error) {
+      console.warn("Failed to save site icon settings", error);
+      toast({
+        title: "图标设置保存失败",
+        description: error instanceof Error ? error.message : "浏览器存储不可用",
+        variant: "destructive",
+      });
+    }
   };
 
   return (
@@ -237,6 +261,15 @@ export function SearchSettingsPanel({
                     step={5}
                     onValueChange={(value) => {
                       showSearchSuggestionsOpacityPreview();
+                      previewSearchSettings({
+                        ...searchSettings,
+                        suggestionsOpacity: normalizeSearchSuggestionsOpacity(
+                          value[0] ?? SEARCH_SUGGESTIONS_OPACITY_DEFAULT,
+                        ),
+                      });
+                    }}
+                    onValueCommit={(value) => {
+                      showSearchSuggestionsOpacityPreview(1200);
                       void saveSearchSettings({
                         ...searchSettings,
                         suggestionsOpacity: normalizeSearchSuggestionsOpacity(
@@ -244,7 +277,6 @@ export function SearchSettingsPanel({
                         ),
                       });
                     }}
-                    onValueCommit={() => showSearchSuggestionsOpacityPreview(1200)}
                   />
                 </div>
               ) : null}

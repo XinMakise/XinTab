@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { toast } from "@/shared/ui/primitives/use-toast";
 import { getBookmarksByFolders, getBookmarksBarId } from "@/features/bookmarks/lib/bookmarks";
@@ -31,7 +31,6 @@ export function useBookmarksPageState() {
   const [error, setError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | undefined>(undefined);
   const [uiState, setUiState] = useState<BookmarksUIState>(DEFAULT_UI);
-  const snapshotRef = useRef<Category[]>([]);
 
   useEffect(() => {
     let mounted = true;
@@ -102,8 +101,8 @@ export function useBookmarksPageState() {
 
   const activeCategory = orderedCategories.find((category) => category.id === activeId);
 
-  const rollback = useCallback((error: unknown) => {
-    setCategories(snapshotRef.current);
+  const rollback = useCallback((snapshot: Category[], error: unknown) => {
+    setCategories(snapshot);
     toast({
       title: "操作失败",
       description: error instanceof Error ? error.message : "未知错误",
@@ -135,7 +134,7 @@ export function useBookmarksPageState() {
   }, []);
 
   const handleRemoveBookmark = useCallback((categoryId: string, linkId: string) => {
-    snapshotRef.current = categories;
+    const snapshot = categories;
     setCategories((prev) =>
       prev.map((category) =>
         category.id === categoryId
@@ -143,7 +142,7 @@ export function useBookmarksPageState() {
           : category,
       ),
     );
-    removeBookmark(linkId).catch(rollback);
+    removeBookmark(linkId).catch((error) => rollback(snapshot, error));
   }, [categories, rollback]);
 
   const handleUpdateBookmark = useCallback(async (
@@ -151,7 +150,7 @@ export function useBookmarksPageState() {
     targetCategoryId: string,
     oldCategoryId: string,
   ) => {
-    snapshotRef.current = categories;
+    const snapshot = categories;
 
     try {
       const changes: { title?: string; url?: string } = {};
@@ -206,7 +205,22 @@ export function useBookmarksPageState() {
 
       toast({ title: "已保存" });
     } catch (error) {
-      rollback(error);
+      try {
+        const refreshed = await getBookmarksByFolders();
+        setCategories(refreshed);
+        setActiveId((currentId) =>
+          refreshed.some((category) => category.id === currentId)
+            ? currentId
+            : refreshed[0]?.id,
+        );
+        toast({
+          title: "操作失败",
+          description: error instanceof Error ? error.message : "未知错误",
+          variant: "destructive",
+        });
+      } catch {
+        rollback(snapshot, error);
+      }
     }
   }, [categories, rollback]);
 
@@ -235,15 +249,15 @@ export function useBookmarksPageState() {
     const nextName = newName.trim();
     if (!nextName) return;
 
-    snapshotRef.current = categories;
+    const snapshot = categories;
     setCategories((prev) =>
       prev.map((category) => (category.id === id ? { ...category, name: nextName } : category)),
     );
-    updateBookmark(id, { title: nextName }).catch(rollback);
+    updateBookmark(id, { title: nextName }).catch((error) => rollback(snapshot, error));
   }, [categories, rollback]);
 
   const handleDeleteFolder = useCallback(async (category: Category) => {
-    snapshotRef.current = categories;
+    const snapshot = categories;
     setCategories((prev) => prev.filter((item) => item.id !== category.id));
     setActiveId((prevId) => {
       if (prevId !== category.id) return prevId;
@@ -255,7 +269,7 @@ export function useBookmarksPageState() {
       await removeBookmarkFolder(category.id);
       toast({ title: "分类已删除" });
     } catch (error) {
-      rollback(error);
+      rollback(snapshot, error);
     }
   }, [categories, rollback]);
 
