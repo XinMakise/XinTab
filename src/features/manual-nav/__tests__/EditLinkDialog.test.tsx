@@ -109,6 +109,12 @@ describe("EditLinkDialog", () => {
     expect(saveButton).toBeDisabled();
   });
 
+  it("limits the title input to the import max length (200 chars)", () => {
+    render(<ControlledEditLinkDialog onSave={() => {}} />);
+
+    expect(screen.getByLabelText("名称")).toHaveAttribute("maxlength", "200");
+  });
+
   it("restores the original values after close and reopen", async () => {
     render(<ControlledEditLinkDialog onSave={() => {}} />);
 

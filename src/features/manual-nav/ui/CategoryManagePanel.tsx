@@ -234,6 +234,7 @@ export function CategoryManagePanel({
                 <div className="flex gap-2">
                   <Input
                     id="new-category"
+                    maxLength={100}
                     value={name}
                     placeholder="例如：开发 / 学习"
                     onChange={(e) => setName(e.target.value)}

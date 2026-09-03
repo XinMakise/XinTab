@@ -93,6 +93,7 @@ export function EditLinkDialog({
             <Label htmlFor="edit-title">名称</Label>
             <Input
               id="edit-title"
+              maxLength={200}
               placeholder="例如：我的工具箱"
               value={title}
               onChange={(e) => handleTitleChange(e.target.value)}

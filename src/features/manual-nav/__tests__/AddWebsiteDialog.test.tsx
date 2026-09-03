@@ -221,5 +221,19 @@ describe("AddWebsiteDialog", () => {
 
     expect(screen.getByLabelText("网址")).toBeInTheDocument();
   });
+
+  it("limits the title input to the import max length (200 chars)", () => {
+    render(
+      <AddWebsiteDialog
+        categories={categories}
+        onAdd={() => {}}
+        trigger={<button type="button">打开添加网站</button>}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "打开添加网站" }));
+
+    expect(screen.getByLabelText("名称（可选）")).toHaveAttribute("maxlength", "200");
+  });
 });
 

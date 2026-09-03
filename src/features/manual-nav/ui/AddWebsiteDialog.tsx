@@ -259,6 +259,7 @@ export function AddWebsiteDialog({
                 <Label htmlFor="title">名称（可选）</Label>
                 <Input
                   id="title"
+                  maxLength={200}
                   placeholder="例如：我的工具箱"
                   value={title}
                   onChange={(e) => handleTitleChange(e.target.value)}
