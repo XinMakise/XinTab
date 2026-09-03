@@ -77,7 +77,7 @@ describe("SiteIcon", () => {
     expect(screen.queryByText("G")).not.toBeInTheDocument();
     expect(screen.queryByRole("img", { name: "GitHub 图标" })).not.toBeInTheDocument();
 
-    act(() => {
+    await act(async () => {
       vi.advanceTimersByTime(240);
     });
 
@@ -153,12 +153,12 @@ describe("SiteIcon", () => {
     expect(loadedImages.map((image) => image.src)).not.toContain("https://cdn.simpleicons.org/github");
   });
 
-  it("uses a single character for the automatic text placeholder", () => {
+  it("uses a single character for the automatic text placeholder", async () => {
     vi.useFakeTimers();
 
     render(<SiteIcon url="https://example.com" title="小红书" />);
 
-    act(() => {
+    await act(async () => {
       vi.advanceTimersByTime(240);
     });
 

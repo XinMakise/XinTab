@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { LinkCard } from "@/shared/ui/links/LinkCard";
@@ -21,7 +21,7 @@ describe("LinkCard", () => {
   });
 
 
-  it("opens site links in the current tab by default", () => {
+  it("opens site links in the current tab by default", async () => {
     render(
       <LinkCard
         link={{
@@ -35,5 +35,8 @@ describe("LinkCard", () => {
     const link = screen.getByRole("link", { name: /GitHub/i });
     expect(link).not.toHaveAttribute("target");
     expect(link).toHaveAttribute("href", "https://github.com");
+
+    // 冲刷 SiteIcon 首次挂载时异步加载图标设置的 Promise,避免状态更新落在 act 之外
+    await act(async () => {});
   });
 });
