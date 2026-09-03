@@ -276,7 +276,7 @@ describe("executeImport", () => {
       appearance: { mode: "preset" as const, themeMode: "dark" as const, presetGroupId: "default" as const },
     };
 
-    const nextState = await executeImport(importData, "overwrite", currentState);
+    const { state: nextState } = await executeImport(importData, "overwrite", currentState);
 
     expect(nextState).toEqual({
       categories: importData.categories,
@@ -323,7 +323,7 @@ describe("executeImport", () => {
       ],
     };
 
-    const nextState = await executeImport(importData, "merge", currentState);
+    const { state: nextState } = await executeImport(importData, "merge", currentState);
 
     expect(nextState.categories).toEqual([
       {
@@ -364,10 +364,59 @@ describe("executeImport", () => {
       ],
     };
 
-    const nextState = await executeImport(importData, "merge", currentState);
+    const { state: nextState } = await executeImport(importData, "merge", currentState);
 
     expect(nextState.categories[0]?.links).toHaveLength(1);
     expect(nextState.categories[0]?.links[0]?.id).toBe("link-1");
+  });
+
+  it("reports skipped duplicate links in merge mode", async () => {
+    const currentState = {
+      categories: [
+        { id: "cat-1", name: "常用", links: [{ id: "link-1", title: "GitHub", url: "https://github.com" }] },
+      ],
+      ui: { categoryLayout: "top" as const },
+    };
+    const importData = {
+      version: 1 as const,
+      exportedAt: "2026-03-30T00:00:00.000Z",
+      categories: [
+        {
+          id: "cat-1",
+          name: "常用",
+          links: [
+            { id: "link-1", title: "GitHub (imported)", url: "https://github.com" },
+            { id: "link-2", title: "Vite", url: "https://vite.dev" },
+          ],
+        },
+      ],
+    };
+
+    const { state, skippedLinkCount } = await executeImport(importData, "merge", currentState);
+
+    expect(skippedLinkCount).toBe(1);
+    expect(state.categories[0]?.links.map((link) => link.id)).toEqual(["link-1", "link-2"]);
+  });
+
+  it("reports zero skipped links in overwrite mode", async () => {
+    const currentState = {
+      categories: [
+        { id: "cat-1", name: "常用", links: [{ id: "link-1", title: "GitHub", url: "https://github.com" }] },
+      ],
+      ui: { categoryLayout: "top" as const },
+    };
+    const importData = {
+      version: 1 as const,
+      exportedAt: "2026-03-30T00:00:00.000Z",
+      categories: [
+        { id: "cat-1", name: "常用", links: [{ id: "link-1", title: "New", url: "https://new.com" }] },
+      ],
+    };
+
+    const { state, skippedLinkCount } = await executeImport(importData, "overwrite", currentState);
+
+    expect(skippedLinkCount).toBe(0);
+    expect(state.categories).toEqual(importData.categories);
   });
 
   it("keeps fixed image icons when imported links are merged", async () => {
@@ -394,7 +443,7 @@ describe("executeImport", () => {
       ],
     };
 
-    const nextState = await executeImport(importData, "merge", currentState);
+    const { state: nextState } = await executeImport(importData, "merge", currentState);
 
     expect(nextState.categories[0]?.links[0]?.icon).toEqual({
       type: "image",

@@ -101,8 +101,11 @@ describe("DataManagePanel", () => {
       preview: { categoryCount: 1, linkCount: 0, hasUI: false, hasSearchSettings: false, hasAppearance: false },
     });
     executeImportMock.mockResolvedValue({
-      categories: importData.categories,
-      ui: baseState.ui,
+      state: {
+        categories: importData.categories,
+        ui: baseState.ui,
+      },
+      skippedLinkCount: 0,
     });
     const onImport = vi.fn();
 
@@ -125,7 +128,58 @@ describe("DataManagePanel", () => {
           categories: importData.categories,
         }),
       );
+      expect(toastMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "导入成功",
+          description: "已合并 1 个分类",
+        }),
+      );
     });
+  });
+
+  it("discloses skipped duplicate links in the success toast", async () => {
+    const importData = {
+      version: 1,
+      exportedAt: "2026-03-31",
+      categories: [{ id: "cat-2", name: "Dev", links: [] }],
+    };
+    parseImportFileMock.mockReturnValue({
+      data: importData,
+      preview: { categoryCount: 1, linkCount: 0, hasUI: false, hasSearchSettings: false, hasAppearance: false },
+    });
+    executeImportMock.mockResolvedValue({
+      state: {
+        categories: importData.categories,
+        ui: baseState.ui,
+      },
+      skippedLinkCount: 2,
+    });
+    const onImport = vi.fn();
+
+    const { container } = renderPanel(onImport);
+    const fileInput = container.querySelector("input[type='file']") as HTMLInputElement;
+    const mockFile = createMockImportFile(JSON.stringify(importData));
+
+    fireEvent.change(fileInput, { target: { files: [mockFile] } });
+
+    expect(await screen.findByRole("heading", { name: "确认导入" })).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "确认导入" }));
+
+    await waitFor(() => {
+      expect(toastMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "导入成功",
+          description: "已合并 1 个分类，跳过 2 个重复链接",
+        }),
+      );
+    });
+    expect(onImport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        categories: importData.categories,
+      }),
+    );
   });
 
   it("reports invalid import files", async () => {

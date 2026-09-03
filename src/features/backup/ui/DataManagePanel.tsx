@@ -96,13 +96,15 @@ export function DataManagePanel({
 
     setImporting(true);
     try {
-      const newState = await executeImport(importData, importMode, state);
+      const { state: newState, skippedLinkCount } = await executeImport(importData, importMode, state);
       onImport(newState);
       toast({
         title: "导入成功",
         description: importMode === "overwrite"
           ? `已覆盖为 ${importData.categories.length} 个分类`
-          : `已合并 ${importData.categories.length} 个分类`,
+          : skippedLinkCount > 0
+            ? `已合并 ${importData.categories.length} 个分类，跳过 ${skippedLinkCount} 个重复链接`
+            : `已合并 ${importData.categories.length} 个分类`,
       });
       setImportDialogOpen(false);
       setImportData(null);

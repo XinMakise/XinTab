@@ -236,6 +236,15 @@ export type ExportData = {
 export type ImportMode = "overwrite" | "merge";
 
 /**
+ * 导入执行结果
+ */
+export type ImportResult = {
+  state: ManualNavState;
+  /** merge 模式下因 ID 重复被跳过的链接数,overwrite 模式恒为 0 */
+  skippedLinkCount: number;
+};
+
+/**
  * 导入预览信息
  */
 export type ImportPreview = {
@@ -379,8 +388,9 @@ export async function executeImport(
   data: ExportData,
   mode: ImportMode,
   currentState: ManualNavState
-): Promise<ManualNavState> {
+): Promise<ImportResult> {
   let newCategories: Category[];
+  let skippedLinkCount = 0;
 
   if (mode === "overwrite") {
     // 覆盖模式：直接使用导入的数据
@@ -404,6 +414,8 @@ export async function executeImport(
           if (!existingLinkIds.has(link.id)) {
             existing.links.push(link);
             existingLinkIds.add(link.id);
+          } else {
+            skippedLinkCount += 1;
           }
         }
       } else {
@@ -416,11 +428,16 @@ export async function executeImport(
             if (!existingLinkIds.has(link.id)) {
               sameNameCat.links.push(link);
               existingLinkIds.add(link.id);
+            } else {
+              skippedLinkCount += 1;
             }
           }
         } else {
           const links = importCat.links.filter((link) => {
-            if (existingLinkIds.has(link.id)) return false;
+            if (existingLinkIds.has(link.id)) {
+              skippedLinkCount += 1;
+              return false;
+            }
             existingLinkIds.add(link.id);
             return true;
           });
@@ -540,7 +557,5 @@ export async function executeImport(
     });
   }
 
-  return newState;
+  return { state: newState, skippedLinkCount };
 }
-
-
