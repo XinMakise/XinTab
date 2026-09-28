@@ -1,4 +1,9 @@
-import { getChrome, hasChromeBookmarks, type ChromeBookmarkNode } from "@/shared/browser/chrome";
+import {
+  callChromeApi,
+  getChrome,
+  hasChromeBookmarks,
+  type ChromeBookmarkNode,
+} from "@/shared/browser/chrome";
 import type { Category } from "@/shared/types/category";
 import type { SiteLink } from "@/shared/types/link";
 
@@ -51,10 +56,12 @@ export async function getBookmarkOverview(options?: {
     );
   }
 
-  const c = getChrome();
-  const tree = await new Promise<ChromeBookmarkNode[]>((resolve) => {
-    c!.bookmarks!.getTree((nodes) => resolve(nodes as ChromeBookmarkNode[]));
-  });
+  const getTree = getChrome()?.bookmarks?.getTree;
+  if (!getTree) throw new Error("Chrome bookmarks getTree API is not available");
+  const tree = await callChromeApi<ChromeBookmarkNode[]>(
+    (done) => getTree((nodes) => done(nodes)),
+    "读取书签树失败",
+  );
 
   const root = tree?.[0];
   if (!root?.children?.length) return { categories: [], topFolders: [] };
@@ -89,10 +96,12 @@ export async function getBookmarksBarId(): Promise<string> {
   if (!hasChromeBookmarks()) {
     throw new Error("Chrome bookmarks API is not available");
   }
-  const c = getChrome();
-  const tree = await new Promise<ChromeBookmarkNode[]>((resolve) => {
-    c!.bookmarks!.getTree((nodes) => resolve(nodes as ChromeBookmarkNode[]));
-  });
+  const getTree = getChrome()?.bookmarks?.getTree;
+  if (!getTree) throw new Error("Chrome bookmarks getTree API is not available");
+  const tree = await callChromeApi<ChromeBookmarkNode[]>(
+    (done) => getTree((nodes) => done(nodes)),
+    "读取书签树失败",
+  );
   const root = tree?.[0];
   return root?.children?.[0]?.id ?? "1";
 }

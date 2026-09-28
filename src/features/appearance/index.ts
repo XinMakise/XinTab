@@ -6,6 +6,9 @@ export {
   defaultAppearance,
   getAppearanceLayoutMetrics,
   getCurrentAppearance,
+  getCurrentBackgroundImageDataUrl,
+  markAppearancePersisted,
+  hydrateAppearance,
   LAYOUT_DENSITY_OPTIONS,
   UI_SCALE_MAX,
   UI_SCALE_MIN,
@@ -16,6 +19,7 @@ export {
   normalizeLayoutDensity,
   normalizeUiScale,
   normalizeUiScaleMode,
+  persistAppearance,
   resolveAutoUiScale,
   saveAppearance,
   setCurrentAppearance,
@@ -29,6 +33,7 @@ export {
   type LayoutDensity,
   type ThemeMode,
   type UIScaleMode,
+  type AppearanceRuntimeSnapshot,
   APPEARANCE_STORAGE_KEY,
 } from "./lib/appearance";
 export {

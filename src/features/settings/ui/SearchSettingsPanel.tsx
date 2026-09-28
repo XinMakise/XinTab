@@ -51,6 +51,8 @@ import {
   RECENT_VISITS_ROWS_MAX,
   RECENT_VISITS_ROWS_MIN,
 } from "@/features/recent-visits";
+import { useViewportMetrics } from "@/shared/lib/hooks/useViewportMetrics";
+import { getRuntimeRecentVisitsCardScale } from "@/shared/lib/appScale";
 import type { SearchSettings } from "@/shared/types/search";
 
 function SurfaceMaterialSelectField({
@@ -118,9 +120,8 @@ export function SearchSettingsPanel({
 }) {
   const [searchSettings, setSearchSettings] = useState<SearchSettings>(() => getCurrentSearchSettings());
   const [siteIconSettings, setSiteIconSettings] = useState<SiteIconSettings>(() => getCurrentSiteIconSettings());
-  const [viewportWidth, setViewportWidth] = useState(() =>
-    typeof window === "undefined" ? 1280 : window.innerWidth,
-  );
+  const { width: viewportWidth } = useViewportMetrics();
+  const recentVisitsLayoutScale = getRuntimeRecentVisitsCardScale();
 
   const normalizedRows = normalizeRecentVisitsRows(recentVisitsRows);
   const normalizedCardSize = normalizeRecentVisitsCardSize(recentVisitsCardSize);
@@ -128,6 +129,7 @@ export function SearchSettingsPanel({
     estimateRecentVisitsContentWidth(viewportWidth),
     normalizedRows,
     normalizedCardSize,
+    recentVisitsLayoutScale,
   );
 
   useEffect(() => {
@@ -149,17 +151,6 @@ export function SearchSettingsPanel({
     return subscribeSiteIconSettings((next) => {
       setSiteIconSettings(next);
     });
-  }, []);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    const handleResize = () => {
-      setViewportWidth(window.innerWidth);
-    };
-
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
   }, []);
 
   const previewSearchSettings = (next: SearchSettings) => {
@@ -359,7 +350,7 @@ export function SearchSettingsPanel({
                 <div className="space-y-0.5">
                   <Label>使用第三方图标服务</Label>
                   <p className="text-xs text-muted-foreground">
-                    开启后可能向 Google、Simple Icons、favicon.im 发送站点域名
+                    允许使用 Google、DuckDuckGo、Simple Icons、favicon.im 补全站点图标
                   </p>
                 </div>
                 <Switch

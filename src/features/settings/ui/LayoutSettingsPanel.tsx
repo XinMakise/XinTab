@@ -19,9 +19,9 @@ import {
 import {
   LAYOUT_DENSITY_OPTIONS,
   getCurrentAppearance,
-  loadAppearance,
+  hydrateAppearance,
   normalizeLayoutDensity,
-  saveAppearance,
+  persistAppearance,
   setCurrentAppearance,
   subscribeAppearance,
   type AppearanceSettings,
@@ -60,27 +60,14 @@ function useAppearanceLayoutSettings() {
   useEffect(() => subscribeAppearance(setAppearance), []);
 
   useEffect(() => {
-    let cancelled = false;
-
-    void loadAppearance()
-      .then((loaded) => {
-        if (cancelled) return;
-        void setCurrentAppearance(loaded, { persist: false });
-      })
-      .catch((error) => {
-        console.warn("Failed to load appearance layout settings", error);
-      });
-
-    return () => {
-      cancelled = true;
-    };
+    void hydrateAppearance().catch((error) => {
+      console.warn("Failed to load appearance layout settings", error);
+    });
   }, []);
 
   const persist = useCallback(async (next: AppearanceSettings) => {
-    void setCurrentAppearance(next, { persist: false });
-
     try {
-      await saveAppearance(next);
+      await persistAppearance(next);
     } catch (error) {
       console.warn("Failed to save appearance layout settings", error);
       toast({

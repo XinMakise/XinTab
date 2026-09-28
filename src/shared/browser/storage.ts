@@ -1,4 +1,9 @@
-import { getChrome, hasChromeStorageLocal, hasChromeStorageSync } from "./chrome";
+import {
+  callChromeApi,
+  getChrome,
+  hasChromeStorageLocal,
+  hasChromeStorageSync,
+} from "./chrome";
 
 // chrome.storage.sync 限制
 const SYNC_QUOTA_BYTES_PER_ITEM = 8192; // 单个 key 最大 8KB
@@ -49,15 +54,11 @@ async function getChromeStorageItem<T>(areaName: "sync" | "local", key: string):
   const area = c?.storage?.[areaName];
   if (!area?.get) return null;
 
-  return await new Promise((resolve, reject) => {
-    area.get([key], (items) => {
-      if (c?.runtime?.lastError) {
-        reject(new Error(c.runtime.lastError.message));
-        return;
-      }
-      resolve((items?.[key] as T) ?? null);
-    });
-  });
+  const items = await callChromeApi<Record<string, unknown>>(
+    (done) => area.get!([key], (result) => done(result)),
+    `读取 chrome.storage.${areaName} 失败`,
+  );
+  return (items?.[key] as T) ?? null;
 }
 
 async function setChromeStorageItem<T>(areaName: "sync" | "local", key: string, value: T): Promise<void> {
@@ -65,38 +66,28 @@ async function setChromeStorageItem<T>(areaName: "sync" | "local", key: string, 
   const area = c?.storage?.[areaName];
   if (!area?.set) throw new Error(`chrome.storage.${areaName} 不可用`);
 
-  await new Promise<void>((resolve, reject) => {
-    area.set({ [key]: value }, () => {
-      if (c?.runtime?.lastError) {
-        const msg = c.runtime.lastError.message ?? "存储失败";
-        if (isQuotaError(msg)) {
-          reject(new StorageQuotaError(`存储配额不足: ${msg}`));
-        } else {
-          reject(new Error(msg));
-        }
-        return;
-      }
-      resolve();
-    });
-  });
+  try {
+    await callChromeApi<undefined>(
+      (done) => area.set!({ [key]: value }, () => done(undefined)),
+      `写入 chrome.storage.${areaName} 失败`,
+    );
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : "存储失败";
+    if (isQuotaError(msg)) {
+      throw new StorageQuotaError(`存储配额不足: ${msg}`);
+    }
+    throw error;
+  }
 }
 
 async function removeChromeStorageItem(areaName: "sync" | "local", key: string): Promise<void> {
   const c = getChrome();
   const area = c?.storage?.[areaName];
-  await new Promise<void>((resolve, reject) => {
-    if (!area?.remove) {
-      resolve();
-      return;
-    }
-    area.remove([key], () => {
-      if (c?.runtime?.lastError) {
-        reject(new Error(c.runtime.lastError.message ?? "删除存储数据失败"));
-        return;
-      }
-      resolve();
-    });
-  });
+  if (!area?.remove) return;
+  await callChromeApi<undefined>(
+    (done) => area.remove!([key], () => done(undefined)),
+    `删除 chrome.storage.${areaName} 数据失败`,
+  );
 }
 
 async function setChromeLocalFallback<T>(key: string, value: T): Promise<void> {

@@ -13,6 +13,9 @@ const loadAppearanceMock = vi.fn();
 const getBackgroundImageDataUrlMock = vi.fn();
 const setBackgroundImageDataUrlMock = vi.fn();
 const removeBackgroundImageMock = vi.fn();
+const markAppearancePersistedMock = vi.fn();
+const getCurrentBackgroundImageDataUrlMock = vi.fn();
+const markSearchSettingsPersistedMock = vi.fn();
 
 vi.mock("@/shared/browser/storage", () => ({
   storage: {
@@ -73,6 +76,8 @@ vi.mock("@/features/appearance", () => {
     },
     saveAppearance: (...args: Parameters<typeof saveAppearanceMock>) => saveAppearanceMock(...args),
     setCurrentAppearance: (...args: Parameters<typeof setCurrentAppearanceMock>) => setCurrentAppearanceMock(...args),
+    markAppearancePersisted: (...args: Parameters<typeof markAppearancePersistedMock>) => markAppearancePersistedMock(...args),
+    getCurrentBackgroundImageDataUrl: (...args: Parameters<typeof getCurrentBackgroundImageDataUrlMock>) => getCurrentBackgroundImageDataUrlMock(...args),
   };
 });
 
@@ -85,6 +90,15 @@ vi.mock("@/features/appearance/lib/backgroundImageStore", () => ({
   removeBackgroundImage: (...args: Parameters<typeof removeBackgroundImageMock>) =>
     removeBackgroundImageMock(...args),
 }));
+
+vi.mock("@/features/search", async () => {
+  const actual = await vi.importActual<typeof import("@/features/search")>("@/features/search");
+  return {
+    ...actual,
+    markSearchSettingsPersisted: (...args: Parameters<typeof markSearchSettingsPersistedMock>) =>
+      markSearchSettingsPersistedMock(...args),
+  };
+});
 
 import { executeImport, parseImportFile } from "@/features/backup/lib/exportImport";
 
@@ -235,6 +249,9 @@ describe("executeImport", () => {
     getBackgroundImageDataUrlMock.mockResolvedValue(null);
     setBackgroundImageDataUrlMock.mockResolvedValue(undefined);
     removeBackgroundImageMock.mockResolvedValue(undefined);
+    markAppearancePersistedMock.mockReset();
+    getCurrentBackgroundImageDataUrlMock.mockReturnValue(null);
+    markSearchSettingsPersistedMock.mockReset();
     loadAppearanceMock.mockResolvedValue({
       mode: "preset",
       themeMode: "light",

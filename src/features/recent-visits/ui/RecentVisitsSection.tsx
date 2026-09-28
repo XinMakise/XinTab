@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { History } from "lucide-react";
 
 import { getRuntimeRecentVisitsCardScale } from "@/shared/lib/appScale";
-import { useAppLayoutScaleVersion } from "@/shared/lib/hooks/useAppLayoutScaleVersion";
+import { useViewportMetrics } from "@/shared/lib/hooks/useViewportMetrics";
 import { RecentVisitCard } from "@/features/recent-visits/ui/RecentVisitCard";
 import {
   estimateRecentVisitsContentWidth,
@@ -25,10 +25,10 @@ export function RecentVisitsSection({
   onRemoveItem?: (itemId: string) => void;
 }) {
   const sectionRef = useRef<HTMLElement | null>(null);
+  const { width: viewportWidth, version: layoutScaleVersion } = useViewportMetrics();
   const [containerWidth, setContainerWidth] = useState(() =>
     estimateRecentVisitsContentWidth(typeof window === "undefined" ? undefined : window.innerWidth),
   );
-  const layoutScaleVersion = useAppLayoutScaleVersion();
   const normalizedCardSize = normalizeRecentVisitsCardSize(cardSize);
   const normalizedRows = normalizeRecentVisitsRows(rows);
   const recentVisitsLayoutScale = getRuntimeRecentVisitsCardScale();
@@ -49,17 +49,13 @@ export function RecentVisitsSection({
       setContainerWidth(
         sectionRef.current?.clientWidth ||
           estimateRecentVisitsContentWidth(
-            typeof window === "undefined" ? undefined : window.innerWidth,
+            viewportWidth,
           ),
       );
     };
 
     updateWidth();
-    if (typeof window === "undefined") return;
-
-    window.addEventListener("resize", updateWidth);
-    return () => window.removeEventListener("resize", updateWidth);
-  }, [layoutScaleVersion]);
+  }, [layoutScaleVersion, viewportWidth]);
 
   if (!items.length) return null;
 

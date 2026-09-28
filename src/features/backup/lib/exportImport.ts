@@ -5,6 +5,8 @@ import type { SearchSettings } from "@/shared/types/search";
 import {
   APPEARANCE_STORAGE_KEY,
   loadAppearance,
+  getCurrentBackgroundImageDataUrl,
+  markAppearancePersisted,
   normalizeAppearanceSettings,
   saveAppearance,
   setCurrentAppearance,
@@ -19,6 +21,7 @@ import {
 import {
   SEARCH_SETTINGS_KEY,
   applySearchSettings,
+  markSearchSettingsPersisted,
   normalizeSearchSettings,
 } from "@/features/search";
 import { MANUAL_NAV_STORAGE_KEY } from "@/features/manual-nav/model/manualNavStateShared";
@@ -549,12 +552,19 @@ export async function executeImport(
     throw error;
   }
 
-  if (nextSearchSettings) applySearchSettings(nextSearchSettings);
+  if (nextSearchSettings) {
+    applySearchSettings(nextSearchSettings);
+    markSearchSettingsPersisted(nextSearchSettings);
+  }
   if (data.appearance || data.backgroundImage) {
     await setCurrentAppearance(nextAppearance, {
       persist: false,
       ...(data.backgroundImage ? { backgroundImageDataUrl: data.backgroundImage } : {}),
     });
+    markAppearancePersisted(
+      nextAppearance,
+      data.backgroundImage ? data.backgroundImage : getCurrentBackgroundImageDataUrl(),
+    );
   }
 
   return { state: newState, skippedLinkCount };

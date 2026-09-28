@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { PenLine } from "lucide-react";
 
 import { Accordion } from "@/shared/ui/primitives/accordion";
@@ -11,15 +11,32 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/shared/ui/primitives/sheet";
-import { AppearancePanel } from "@/features/appearance";
-import { BookmarksManagePanel } from "@/features/bookmarks";
-import { DataManagePanel } from "@/features/backup";
-import { CategoryManagePanel } from "@/features/manual-nav";
-import { QuickEditDialog } from "@/features/quick-edit";
+import { QuickEditDialog } from "@/features/quick-edit/ui/QuickEditDialog";
 
 import type { SettingsSheetModel } from "../model/types";
 import { LayoutSettingsPanel } from "./LayoutSettingsPanel";
 import { SearchSettingsPanel } from "./SearchSettingsPanel";
+
+const AppearancePanel = lazy(() =>
+  import("@/features/appearance/ui/AppearancePanel").then(({ AppearancePanel: panel }) => ({
+    default: panel,
+  })),
+);
+const CategoryManagePanel = lazy(() =>
+  import("@/features/manual-nav/ui/CategoryManagePanel").then(({ CategoryManagePanel: panel }) => ({
+    default: panel,
+  })),
+);
+const BookmarksManagePanel = lazy(() =>
+  import("@/features/bookmarks/ui/BookmarksPanel").then(({ BookmarksManagePanel: panel }) => ({
+    default: panel,
+  })),
+);
+const DataManagePanel = lazy(() =>
+  import("@/features/backup/ui/DataManagePanel").then(({ DataManagePanel: panel }) => ({
+    default: panel,
+  })),
+);
 
 export function SettingsSheet({
   model,
@@ -115,26 +132,36 @@ export function SettingsSheet({
               />
             ) : null}
 
-            <AppearancePanel />
+            <Suspense fallback={null}>
+              <AppearancePanel />
+            </Suspense>
 
             {manualModel ? (
-              <CategoryManagePanel
-                categories={manualModel.categoryManagement.categories}
-                onCreateCategory={manualModel.categoryManagement.onCreateCategory}
-                onDeleteCategory={manualModel.categoryManagement.onDeleteCategory}
-                onAddLink={manualModel.categoryManagement.onAddLink}
-                onRemoveLink={manualModel.categoryManagement.onRemoveLink}
-                onMoveLink={manualModel.categoryManagement.onMoveLink}
-              />
+              <Suspense fallback={null}>
+                <CategoryManagePanel
+                  categories={manualModel.categoryManagement.categories}
+                  onCreateCategory={manualModel.categoryManagement.onCreateCategory}
+                  onDeleteCategory={manualModel.categoryManagement.onDeleteCategory}
+                  onAddLink={manualModel.categoryManagement.onAddLink}
+                  onRemoveLink={manualModel.categoryManagement.onRemoveLink}
+                  onMoveLink={manualModel.categoryManagement.onMoveLink}
+                />
+              </Suspense>
             ) : null}
 
-            {bookmarksModel ? <BookmarksManagePanel /> : null}
+            {bookmarksModel ? (
+              <Suspense fallback={null}>
+                <BookmarksManagePanel />
+              </Suspense>
+            ) : null}
 
             {manualModel ? (
-              <DataManagePanel
-                state={manualModel.dataManagement.state}
-                onImport={manualModel.dataManagement.onImport}
-              />
+              <Suspense fallback={null}>
+                <DataManagePanel
+                  state={manualModel.dataManagement.state}
+                  onImport={manualModel.dataManagement.onImport}
+                />
+              </Suspense>
             ) : null}
           </Accordion>
         </div>

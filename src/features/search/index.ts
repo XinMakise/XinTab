@@ -20,6 +20,7 @@ export {
   hideSearchSuggestionsOpacityPreview,
   isSearchSuggestionsOpacityPreviewActive,
   loadSearchSettings,
+  markSearchSettingsPersisted,
   persistSearchSettings,
   showSearchSuggestionsOpacityPreview,
   subscribeSearchSuggestionsOpacityPreview,

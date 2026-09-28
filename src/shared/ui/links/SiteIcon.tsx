@@ -77,6 +77,7 @@ function isThirdPartyIconServiceCandidate(src: string): boolean {
     const parsed = new URL(src);
     return (
       (parsed.hostname === "www.google.com" && parsed.pathname === "/s2/favicons")
+      || parsed.hostname === "icons.duckduckgo.com"
       || parsed.hostname === "favicon.im"
       || parsed.hostname === "cdn.simpleicons.org"
     );
@@ -120,6 +121,7 @@ function isChromeFaviconCandidate(src: string): boolean {
 
 function getSourceLabel(src: string): string {
   if (src.includes("google.com/s2/favicons")) return "google";
+  if (src.includes("icons.duckduckgo.com")) return "duckduckgo";
   if (src.includes("cdn.simpleicons.org")) return "simpleicons";
   if (src.includes("/_favicon/")) return "chrome";
   if (src.includes("/favicon.ico") || src.includes("/apple-touch-icon") || src.includes("/favicon.svg")) return "origin";
@@ -177,7 +179,7 @@ function preloadAutoIconCandidate(src: string): Promise<string | null> {
     image.decoding = "async";
     image.referrerPolicy = "no-referrer";
     image.onload = () => {
-      if (!isUsableAutoSiteIconImage(image.naturalWidth, image.naturalHeight)) {
+      if (!isUsableAutoSiteIconImage(image.naturalWidth, image.naturalHeight, src)) {
         finish(null);
         return;
       }
@@ -441,6 +443,13 @@ export const SiteIcon = React.memo(function SiteIcon({
         referrerPolicy="no-referrer"
         className={cn("h-9 w-9 rounded-md border bg-card object-cover", className)}
         style={style}
+        onLoad={(event) => {
+          const image = event.currentTarget;
+          if (!isUsableAutoSiteIconImage(image.naturalWidth, image.naturalHeight, directAutoIconSrc)) {
+            setDirectAutoIconFailed(true);
+            setShowAutoTextPlaceholder(false);
+          }
+        }}
         onError={() => {
           if (directAutoIconSrc === getCachedAutoSiteIconSrc(cacheKey)) {
             clearCachedAutoSiteIconSrc(cacheKey);

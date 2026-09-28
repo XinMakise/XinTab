@@ -73,6 +73,48 @@ export type ChromeLike = {
   };
 };
 
+type ChromeCallback<T> = (value: T) => void;
+
+/** 将 Chrome callback API 统一转换为 Promise，并处理 runtime.lastError。 */
+export function callChromeApi<T>(
+  invoke: (callback: ChromeCallback<T>) => void,
+  errorMessage = "Chrome API 调用失败",
+  timeoutMs = 10_000,
+): Promise<T> {
+  const chrome = getChrome();
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timeoutId = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error(`${errorMessage}：响应超时`));
+    }, timeoutMs);
+
+    const finish = (callback: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeoutId);
+      callback();
+    };
+
+    try {
+      invoke((value) => {
+        finish(() => {
+          const lastError = chrome?.runtime?.lastError;
+          if (lastError) {
+            reject(new Error(lastError.message ?? errorMessage));
+            return;
+          }
+          resolve(value);
+        });
+      });
+    } catch (error) {
+      finish(() => reject(error instanceof Error ? error : new Error(errorMessage)));
+    }
+  });
+}
+
 export function getChrome(): ChromeLike | undefined {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const c = (globalThis as any)?.chrome as ChromeLike | undefined;

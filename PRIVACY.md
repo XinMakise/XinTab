@@ -33,7 +33,7 @@ XinTab 还会从以下来源加载站点图标：
 - 新标签页加载时会请求内置搜索引擎（必应、百度、Google、DuckDuckGo）的官方图标（其站点 `/favicon.ico` 等公开路径）。
 - 默认会尝试从你保存的网站自身地址读取公开图标文件（通常为 `/favicon.ico`、`/apple-touch-icon.png` 等公开路径），因此对应网站可能收到图标请求。
 
-“第三方图标服务”默认关闭。开启后，XinTab 可能向 Google Favicons、Simple Icons、favicon.im 请求站点图标。这些服务可能接收到对应站点域名。
+“第三方图标服务”默认开启，用于提高站点图标获取成功率；可在设置中关闭。开启时，XinTab 可能向 Google Favicons、DuckDuckGo、Simple Icons、favicon.im 请求站点图标。这些服务可能接收到对应站点域名。
 
 所有图标请求均不带 Referer 信息。
 

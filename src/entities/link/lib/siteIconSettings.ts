@@ -7,12 +7,15 @@ export type SiteIconSettings = {
 };
 
 const DEFAULT_SITE_ICON_SETTINGS: SiteIconSettings = {
-  useThirdPartyIconServices: false,
+  useThirdPartyIconServices: true,
 };
 
 let currentSiteIconSettings = DEFAULT_SITE_ICON_SETTINGS;
+let persistedSiteIconSettings = currentSiteIconSettings;
 let loadSiteIconSettingsPromise: Promise<SiteIconSettings> | null = null;
 let siteIconSettingsHydrated = false;
+let siteIconSettingsRevision = 0;
+let siteIconSettingsWriteQueue: Promise<void> = Promise.resolve();
 const listeners = new Set<(settings: SiteIconSettings) => void>();
 
 export function defaultSiteIconSettings(): SiteIconSettings {
@@ -51,12 +54,16 @@ export function subscribeSiteIconSettings(
 
 export async function loadSiteIconSettings(): Promise<SiteIconSettings> {
   if (siteIconSettingsHydrated) return currentSiteIconSettings;
+  const revisionAtStart = siteIconSettingsRevision;
 
   loadSiteIconSettingsPromise ??= storage
     .get<Partial<SiteIconSettings>>(SITE_ICON_SETTINGS_KEY)
     .then((saved) => {
+      if (revisionAtStart !== siteIconSettingsRevision) return currentSiteIconSettings;
       siteIconSettingsHydrated = true;
-      return updateCurrentSiteIconSettings(saved);
+      const normalized = updateCurrentSiteIconSettings(saved);
+      persistedSiteIconSettings = normalized;
+      return normalized;
     })
     .finally(() => {
       loadSiteIconSettingsPromise = null;
@@ -76,8 +83,25 @@ export async function persistSiteIconSettings(
   next: Partial<SiteIconSettings> | SiteIconSettings,
 ): Promise<SiteIconSettings> {
   const normalized = normalizeSiteIconSettings(next);
-  await storage.set(SITE_ICON_SETTINGS_KEY, normalized);
+  const revision = ++siteIconSettingsRevision;
   siteIconSettingsHydrated = true;
   loadSiteIconSettingsPromise = null;
-  return updateCurrentSiteIconSettings(normalized);
+  updateCurrentSiteIconSettings(normalized);
+
+  const write = siteIconSettingsWriteQueue
+    .catch(() => undefined)
+    .then(async () => {
+      await storage.set(SITE_ICON_SETTINGS_KEY, normalized);
+      persistedSiteIconSettings = normalized;
+    });
+
+  siteIconSettingsWriteQueue = write.catch(() => undefined);
+
+  await write.catch((error) => {
+    if (revision === siteIconSettingsRevision) {
+      updateCurrentSiteIconSettings(persistedSiteIconSettings);
+    }
+    throw error;
+  });
+  return normalized;
 }

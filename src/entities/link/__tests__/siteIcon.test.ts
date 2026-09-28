@@ -39,6 +39,7 @@ describe("siteIcon", () => {
 
     expect(candidates).toContain("https://github.com/favicon.ico");
     expect(candidates).toContain("https://www.google.com/s2/favicons?domain=github.com&sz=128");
+    expect(candidates).toContain("https://icons.duckduckgo.com/ip3/github.com.ico");
     expect(candidates).toContain("https://favicon.im/github.com?larger=true&throw-error-on-404=true");
     expect(candidates).toContain("https://cdn.simpleicons.org/github");
     expect(candidates).not.toContain("https://logo.clearbit.com/github.com");
@@ -73,6 +74,7 @@ describe("siteIcon", () => {
     expect(candidates.indexOf("https://example.com/favicon.ico")).toBeLessThan(
       candidates.indexOf("https://favicon.im/example.com?larger=true&throw-error-on-404=true"),
     );
+    expect(candidates).toContain("https://icons.duckduckgo.com/ip3/example.com.ico");
   });
 
   it("uses Chrome's favicon endpoint before remote favicon services", () => {
@@ -171,7 +173,7 @@ describe("siteIcon", () => {
   it("normalizes malformed site icon settings back to privacy-safe defaults", () => {
     expect(
       normalizeSiteIconSettings({ useThirdPartyIconServices: "true" as unknown as boolean }),
-    ).toEqual({ useThirdPartyIconServices: false });
+    ).toEqual({ useThirdPartyIconServices: true });
   });
 
   it("does not mark generic fallback services as cacheable successes", () => {
@@ -190,6 +192,7 @@ describe("siteIcon", () => {
   it("orders icon sources by quality priority", () => {
     expect(getAutoSiteIconSourcePriority("chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fgithub.com%2F&size=256")).toBe(10);
     expect(getAutoSiteIconSourcePriority("https://www.google.com/s2/favicons?domain=github.com&sz=256")).toBe(20);
+    expect(getAutoSiteIconSourcePriority("https://icons.duckduckgo.com/ip3/github.com.ico")).toBe(25);
     expect(getAutoSiteIconSourcePriority("https://github.com/favicon.ico")).toBe(30);
     expect(getAutoSiteIconSourcePriority("https://xintab-site-catalog.pages.dev/v1/icons/github.svg")).toBe(40);
     expect(getAutoSiteIconSourcePriority("https://favicon.im/github.com?larger=true&throw-error-on-404=true")).toBe(70);

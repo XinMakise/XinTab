@@ -34,10 +34,16 @@ describe("appearance", () => {
     });
   });
 
-  it("resolves a conservative auto scale for high-DPI compact desktop viewports", () => {
+  it("resolves an auto scale for desktop display scales", () => {
+    expect(resolveAutoUiScale({ devicePixelRatio: 1.25, viewportWidth: 1536 })).toBe(1.2);
+    expect(resolveAutoUiScale({ devicePixelRatio: 1.5, viewportWidth: 1280 })).toBe(1);
     expect(resolveAutoUiScale({ devicePixelRatio: 1.75, viewportWidth: 1500 })).toBe(1.14);
     expect(resolveAutoUiScale({ devicePixelRatio: 1.5, viewportWidth: 1700 })).toBe(1.1);
     expect(resolveAutoUiScale({ devicePixelRatio: 1, viewportWidth: 1700 })).toBe(1);
+  });
+
+  it("does not apply the desktop compensation to narrow viewports", () => {
+    expect(resolveAutoUiScale({ devicePixelRatio: 1.25, viewportWidth: 900 })).toBe(1);
   });
 
   it("applies layout scale metrics from ui scale and density", () => {

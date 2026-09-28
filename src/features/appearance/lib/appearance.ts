@@ -3,6 +3,12 @@ import {
   getSurfaceMaterialTokens,
   normalizeSurfaceMaterial,
 } from "@/shared/lib/surfaceMaterial";
+import {
+  APPEARANCE_BG_KEY,
+  getBackgroundImageDataUrl,
+  removeBackgroundImage,
+  setBackgroundImageDataUrl,
+} from "./backgroundImageStore";
 import { appearancePresets } from "./appearancePresets";
 import {
   getAppearanceLayoutMetrics,
@@ -12,6 +18,7 @@ import {
 } from "./appearanceScale";
 import {
   defaultAppearance,
+  loadAppearance,
   normalizeAppearanceSettings,
   saveAppearance,
 } from "./appearanceStorage";
@@ -50,10 +57,71 @@ export {
 
 let currentAppearance: AppearanceSettings = defaultAppearance();
 let currentBackgroundImageDataUrl: string | null = null;
+let persistedAppearance: AppearanceSettings = currentAppearance;
+let persistedBackgroundImageDataUrl: string | null = null;
 const listeners = new Set<(next: AppearanceSettings) => void>();
+let appearanceHydrated = false;
+let appearanceHydrationPromise: Promise<AppearanceRuntimeSnapshot> | null = null;
+let appearanceRevision = 0;
+let appearanceWriteQueue: Promise<void> = Promise.resolve();
+
+export type AppearanceRuntimeSnapshot = {
+  settings: AppearanceSettings;
+  backgroundImageDataUrl: string | null;
+};
 
 export function getCurrentAppearance(): AppearanceSettings {
   return currentAppearance;
+}
+
+export function getCurrentBackgroundImageDataUrl(): string | null {
+  return currentBackgroundImageDataUrl;
+}
+
+export function markAppearancePersisted(
+  settings: AppearanceSettings,
+  backgroundImageDataUrl = currentBackgroundImageDataUrl,
+): void {
+  persistedAppearance = normalizeAppearanceSettings(settings);
+  persistedBackgroundImageDataUrl = backgroundImageDataUrl;
+}
+
+/** 只读取并应用一次外观配置，供入口和设置面板共享。 */
+export function hydrateAppearance(): Promise<AppearanceRuntimeSnapshot> {
+  if (appearanceHydrated) {
+    return Promise.resolve({
+      settings: currentAppearance,
+      backgroundImageDataUrl: currentBackgroundImageDataUrl,
+    });
+  }
+
+  if (appearanceHydrationPromise) return appearanceHydrationPromise;
+
+  const revisionAtStart = appearanceRevision;
+  appearanceHydrationPromise = (async () => {
+    const settings = await loadAppearance();
+    const bgKey = settings.backgroundImageKey ?? null;
+    const backgroundImageDataUrl = bgKey ? await getBackgroundImageDataUrl(bgKey) : null;
+    if (revisionAtStart !== appearanceRevision) {
+      appearanceHydrated = true;
+      return {
+        settings: currentAppearance,
+        backgroundImageDataUrl: currentBackgroundImageDataUrl,
+      };
+    }
+    await setCurrentAppearance(settings, {
+      persist: false,
+      backgroundImageDataUrl,
+    });
+    persistedAppearance = currentAppearance;
+    persistedBackgroundImageDataUrl = backgroundImageDataUrl;
+    appearanceHydrated = true;
+    return { settings: currentAppearance, backgroundImageDataUrl };
+  })().finally(() => {
+    appearanceHydrationPromise = null;
+  });
+
+  return appearanceHydrationPromise;
 }
 
 export function subscribeAppearance(fn: (next: AppearanceSettings) => void): () => void {
@@ -61,20 +129,95 @@ export function subscribeAppearance(fn: (next: AppearanceSettings) => void): () 
   return () => listeners.delete(fn);
 }
 
+function applyCurrentAppearance(
+  next: AppearanceSettings,
+  backgroundImageDataUrl?: string | null,
+): void {
+  currentAppearance = normalizeAppearanceSettings(next);
+  if (backgroundImageDataUrl !== undefined) {
+    currentBackgroundImageDataUrl = backgroundImageDataUrl;
+  }
+  applyAppearance(currentAppearance, { backgroundImageDataUrl: currentBackgroundImageDataUrl });
+  listeners.forEach((listener) => listener(currentAppearance));
+}
+
+/** 顺序写入外观和背景图，失败时恢复最近一次已持久化快照。 */
+export async function persistAppearance(
+  next: AppearanceSettings,
+  opts?: { backgroundImageDataUrl?: string | null },
+): Promise<void> {
+  if (!appearanceHydrated) {
+    try {
+      await hydrateAppearance();
+    } catch {
+      // 允许使用默认外观继续保存，和应用入口的降级行为保持一致。
+    }
+  }
+
+  const hasBackgroundUpdate = Object.prototype.hasOwnProperty.call(opts ?? {}, "backgroundImageDataUrl");
+  const backgroundImageDataUrl = hasBackgroundUpdate
+    ? opts?.backgroundImageDataUrl ?? null
+    : currentBackgroundImageDataUrl;
+  const normalized = normalizeAppearanceSettings(next);
+  const revision = ++appearanceRevision;
+
+  applyCurrentAppearance(
+    normalized,
+    hasBackgroundUpdate ? backgroundImageDataUrl : undefined,
+  );
+
+  const queuedWrite = appearanceWriteQueue
+    .catch(() => undefined)
+    .then(async () => {
+      if (hasBackgroundUpdate) {
+        if (backgroundImageDataUrl) {
+          await setBackgroundImageDataUrl(APPEARANCE_BG_KEY, backgroundImageDataUrl);
+        } else {
+          await removeBackgroundImage(APPEARANCE_BG_KEY);
+        }
+      }
+      await saveAppearance(normalized);
+      persistedAppearance = normalized;
+      persistedBackgroundImageDataUrl = backgroundImageDataUrl;
+    });
+
+  const write = queuedWrite.catch(async (error) => {
+    try {
+      if (hasBackgroundUpdate) {
+        if (persistedBackgroundImageDataUrl) {
+          await setBackgroundImageDataUrl(APPEARANCE_BG_KEY, persistedBackgroundImageDataUrl);
+        } else {
+          await removeBackgroundImage(APPEARANCE_BG_KEY);
+        }
+      }
+    } catch (rollbackError) {
+      console.warn("Failed to rollback background image", rollbackError);
+    }
+    if (revision === appearanceRevision) {
+      applyCurrentAppearance(persistedAppearance, persistedBackgroundImageDataUrl);
+    }
+    throw error;
+  });
+
+  appearanceWriteQueue = write.catch(() => undefined);
+  await write;
+}
+
 export async function setCurrentAppearance(
   next: AppearanceSettings,
   opts?: { persist?: boolean; backgroundImageDataUrl?: string | null },
 ): Promise<void> {
-  currentAppearance = normalizeAppearanceSettings(next);
-
-  // If caller provides undefined, keep current background; if null, clear.
-  if (Object.prototype.hasOwnProperty.call(opts ?? {}, "backgroundImageDataUrl")) {
-    currentBackgroundImageDataUrl = opts?.backgroundImageDataUrl ?? null;
+  if (opts?.persist) {
+    await persistAppearance(next, opts);
+    return;
   }
 
-  applyAppearance(currentAppearance, { backgroundImageDataUrl: currentBackgroundImageDataUrl });
-  listeners.forEach((l) => l(currentAppearance));
-  if (opts?.persist) await saveAppearance(currentAppearance);
+  applyCurrentAppearance(
+    next,
+    Object.prototype.hasOwnProperty.call(opts ?? {}, "backgroundImageDataUrl")
+      ? opts?.backgroundImageDataUrl ?? null
+      : undefined,
+  );
 }
 
 export function refreshCurrentAppearanceLayout(): void {
@@ -86,12 +229,17 @@ export function subscribeAppearanceLayoutEnvironment(): () => void {
   if (typeof window === "undefined") return () => {};
 
   const handleChange = () => refreshCurrentAppearanceLayout();
+  const resolutionQuery = typeof window.matchMedia === "function"
+    ? window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`)
+    : null;
   window.addEventListener("resize", handleChange);
   window.visualViewport?.addEventListener("resize", handleChange);
+  resolutionQuery?.addEventListener("change", handleChange);
 
   return () => {
     window.removeEventListener("resize", handleChange);
     window.visualViewport?.removeEventListener("resize", handleChange);
+    resolutionQuery?.removeEventListener("change", handleChange);
   };
 }
 

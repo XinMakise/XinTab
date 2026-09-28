@@ -1,4 +1,9 @@
-import { getChrome, hasChromeHistory, type ChromeHistoryItem } from "@/shared/browser/chrome";
+import {
+  callChromeApi,
+  getChrome,
+  hasChromeHistory,
+  type ChromeHistoryItem,
+} from "@/shared/browser/chrome";
 import { BASE_RECENT_VISITS_CARD_MIN_WIDTH } from "@/shared/lib/appScale";
 import { extractSiteName } from "@/entities/link";
 import type { RecentVisitItem } from "@/shared/types/recent-visit";
@@ -190,23 +195,20 @@ export async function getRecentVisitItems(
   const normalizedLimit = normalizeRecentVisitsFetchLimit(limit);
   const searchWindow = getRecentVisitsSearchWindow(normalizedLimit);
 
-  return await new Promise<RecentVisitItem[]>((resolve, reject) => {
-    chrome!.history!.search(
+  const search = chrome?.history?.search;
+  if (!search) throw new Error("Chrome history search API is not available");
+  const items = await callChromeApi<ChromeHistoryItem[]>(
+    (done) => search(
       {
         text: "",
         startTime: 0,
         maxResults: searchWindow,
       },
-      (items) => {
-        if (chrome?.runtime?.lastError) {
-          reject(new Error(chrome.runtime.lastError.message ?? "读取 Chrome 历史失败"));
-          return;
-        }
-
-        resolve(normalizeRecentVisitItems(items, normalizedLimit));
-      },
-    );
-  });
+      (result) => done(result),
+    ),
+    "读取 Chrome 历史失败",
+  );
+  return normalizeRecentVisitItems(items, normalizedLimit);
 }
 
 export function formatRecentVisitTime(lastVisitedAt: number, now = Date.now()): string {

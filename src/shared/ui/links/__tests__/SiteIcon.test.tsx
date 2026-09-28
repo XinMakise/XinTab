@@ -101,6 +101,29 @@ describe("SiteIcon", () => {
     expect(screen.getByText("G")).toBeInTheDocument();
   });
 
+  it("continues to another source when Chrome returns a tiny fallback favicon", async () => {
+    stubChromeFaviconRuntime();
+
+    render(<SiteIcon url="https://example.com" title="Example" />);
+
+    const chromeIcon = screen.getByRole("img", { name: "Example 图标" });
+    Object.defineProperties(chromeIcon, {
+      naturalWidth: { configurable: true, value: 16 },
+      naturalHeight: { configurable: true, value: 16 },
+    });
+    fireEvent.load(chromeIcon);
+
+    await waitFor(() => expect(loadedImages.length).toBeGreaterThan(0));
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      for (const image of [...loadedImages]) {
+        act(() => image.onerror?.());
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+
+    expect(loadedImages.some((image) => image.src === "https://example.com/apple-touch-icon.png")).toBe(true);
+  });
+
   it("uses Chrome favicon only when the extension favicon endpoint is available", async () => {
     stubChromeFaviconRuntime();
 

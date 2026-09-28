@@ -179,6 +179,10 @@ function buildGoogleFaviconCandidates(origin: string, hostVariants: string[]): s
   ];
 }
 
+function buildDuckDuckGoFaviconCandidates(hostVariants: string[]): string[] {
+  return hostVariants.map((host) => `https://icons.duckduckgo.com/ip3/${encodeURIComponent(host)}.ico`);
+}
+
 function buildFaviconServiceCandidates(hostVariants: string[]): string[] {
   return hostVariants.map(
     (host) => `https://favicon.im/${encodeURIComponent(host)}?larger=true&throw-error-on-404=true`,
@@ -187,6 +191,10 @@ function buildFaviconServiceCandidates(hostVariants: string[]): string[] {
 
 function isGoogleFaviconCandidate(parsed: URL): boolean {
   return parsed.hostname === "www.google.com" && parsed.pathname === "/s2/favicons";
+}
+
+function isChromeFaviconCandidate(parsed: URL): boolean {
+  return parsed.protocol === "chrome-extension:" && parsed.pathname === "/_favicon/";
 }
 
 function isSiteOwnIconCandidate(parsed: URL): boolean {
@@ -309,6 +317,7 @@ export function buildAutoSiteIconCandidates(
     ? [
       ...chromeFaviconCandidates,
       ...buildGoogleFaviconCandidates(parsed.origin, hostVariants),
+      ...buildDuckDuckGoFaviconCandidates(hostVariants),
       ...originCandidates,
       ...curatedCandidates,
       ...buildFaviconServiceCandidates(hostVariants),
@@ -319,8 +328,23 @@ export function buildAutoSiteIconCandidates(
   return candidates.filter((candidate, index) => candidates.indexOf(candidate) === index);
 }
 
-export function isUsableAutoSiteIconImage(width: number, height: number): boolean {
-  return width >= MIN_USABLE_AUTO_ICON_SIZE && height >= MIN_USABLE_AUTO_ICON_SIZE;
+export function isUsableAutoSiteIconImage(width: number, height: number, src?: string): boolean {
+  if (width < MIN_USABLE_AUTO_ICON_SIZE || height < MIN_USABLE_AUTO_ICON_SIZE) return false;
+
+  // Chrome and Google return a small generic favicon when no real site icon is available.
+  // Treat that result as a miss so the resolver can continue to the next source.
+  if (src) {
+    try {
+      const parsed = new URL(src);
+      if (isChromeFaviconCandidate(parsed) || isGoogleFaviconCandidate(parsed)) {
+        return width > MIN_USABLE_AUTO_ICON_SIZE && height > MIN_USABLE_AUTO_ICON_SIZE;
+      }
+    } catch {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 export function isSelectableAutoSiteIconCandidate(src: string): boolean {
@@ -334,7 +358,7 @@ export function isSelectableAutoSiteIconCandidate(src: string): boolean {
 
 export function isSelectableResolvedAutoSiteIconImage(src: string, width: number, height: number): boolean {
   if (!isSelectableAutoSiteIconCandidate(src)) return false;
-  if (!isUsableAutoSiteIconImage(width, height)) return false;
+  if (!isUsableAutoSiteIconImage(width, height, src)) return false;
 
   try {
     const parsed = new URL(src);
@@ -351,6 +375,7 @@ export function getAutoSiteIconCandidateDedupKey(src: string): string {
   try {
     const parsed = new URL(src);
     if (isGoogleFaviconCandidate(parsed)) return "source:google";
+    if (parsed.hostname === "icons.duckduckgo.com") return "source:duckduckgo";
     if (parsed.hostname === "favicon.im") return "source:favicon.im";
     if (parsed.hostname === "cdn.simpleicons.org") return "source:simple-icons";
     if (parsed.hostname === "xintab-site-catalog.pages.dev") return "source:curated";
@@ -369,6 +394,7 @@ export function getAutoSiteIconSourceLabel(src: string): string {
     if (parsed.protocol === "chrome-extension:" && parsed.pathname === "/_favicon/") return "Chrome";
     if (parsed.hostname === "xintab-site-catalog.pages.dev") return "精选";
     if (isGoogleFaviconCandidate(parsed)) return "Google";
+    if (parsed.hostname === "icons.duckduckgo.com") return "DuckDuckGo";
     if (parsed.hostname === "favicon.im") return "Favicon.im";
     if (parsed.hostname === "cdn.simpleicons.org") return "Simple Icons";
     if (isSiteOwnIconCandidate(parsed)) {
@@ -431,6 +457,7 @@ export function getAutoSiteIconSourcePriority(src: string): number {
     const parsed = new URL(src);
     if (parsed.protocol === "chrome-extension:" && parsed.pathname === "/_favicon/") return 10;
     if (isGoogleFaviconCandidate(parsed)) return 20;
+    if (parsed.hostname === "icons.duckduckgo.com") return 25;
     if (isSiteOwnIconCandidate(parsed)) return 30;
     if (parsed.hostname === "xintab-site-catalog.pages.dev") return 40;
     if (parsed.hostname === "favicon.im") return 70;

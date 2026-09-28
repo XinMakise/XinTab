@@ -1,4 +1,4 @@
-import { getChrome, hasChromeBookmarks } from "@/shared/browser/chrome";
+import { callChromeApi, getChrome, hasChromeBookmarks } from "@/shared/browser/chrome";
 
 /**
  * Remove a bookmark from Chrome bookmarks
@@ -8,16 +8,9 @@ export async function removeBookmark(bookmarkId: string): Promise<void> {
     throw new Error("Chrome bookmarks API is not available");
   }
 
-  const chrome = getChrome();
-  return new Promise((resolve, reject) => {
-    chrome!.bookmarks!.remove?.(bookmarkId, () => {
-      if (chrome?.runtime?.lastError) {
-        reject(new Error(chrome.runtime.lastError.message));
-      } else {
-        resolve();
-      }
-    });
-  });
+  const remove = getChrome()?.bookmarks?.remove;
+  if (!remove) throw new Error("Chrome bookmarks remove API is not available");
+  await callChromeApi<undefined>((done) => remove(bookmarkId, () => done(undefined)), "删除书签失败");
 }
 
 /**
@@ -32,16 +25,12 @@ export async function createBookmark(
     throw new Error("Chrome bookmarks API is not available");
   }
 
-  const chrome = getChrome();
-  return new Promise((resolve, reject) => {
-    chrome!.bookmarks!.create?.({ parentId, title, url }, (result) => {
-      if (chrome?.runtime?.lastError) {
-        reject(new Error(chrome.runtime.lastError.message));
-      } else {
-        resolve(result as { id: string });
-      }
-    });
-  });
+  const create = getChrome()?.bookmarks?.create;
+  if (!create) throw new Error("Chrome bookmarks create API is not available");
+  return callChromeApi<{ id: string }>(
+    (done) => create({ parentId, title, url }, (result) => done(result as { id: string })),
+    "创建书签失败",
+  );
 }
 
 /**
@@ -55,16 +44,12 @@ export async function createBookmarkFolder(
     throw new Error("Chrome bookmarks API is not available");
   }
 
-  const chrome = getChrome();
-  return new Promise((resolve, reject) => {
-    chrome!.bookmarks!.create?.({ parentId, title }, (result) => {
-      if (chrome?.runtime?.lastError) {
-        reject(new Error(chrome.runtime.lastError.message));
-      } else {
-        resolve(result as { id: string });
-      }
-    });
-  });
+  const create = getChrome()?.bookmarks?.create;
+  if (!create) throw new Error("Chrome bookmarks create API is not available");
+  return callChromeApi<{ id: string }>(
+    (done) => create({ parentId, title }, (result) => done(result as { id: string })),
+    "创建书签文件夹失败",
+  );
 }
 
 /**
@@ -78,16 +63,9 @@ export async function updateBookmark(
     throw new Error("Chrome bookmarks API is not available");
   }
 
-  const chrome = getChrome();
-  return new Promise((resolve, reject) => {
-    chrome!.bookmarks!.update?.(bookmarkId, changes, () => {
-      if (chrome?.runtime?.lastError) {
-        reject(new Error(chrome.runtime.lastError.message));
-      } else {
-        resolve();
-      }
-    });
-  });
+  const update = getChrome()?.bookmarks?.update;
+  if (!update) throw new Error("Chrome bookmarks update API is not available");
+  await callChromeApi<unknown>((done) => update(bookmarkId, changes, (result) => done(result)), "更新书签失败");
 }
 
 /**
@@ -101,16 +79,9 @@ export async function moveBookmark(
     throw new Error("Chrome bookmarks API is not available");
   }
 
-  const chrome = getChrome();
-  return new Promise((resolve, reject) => {
-    chrome!.bookmarks!.move?.(bookmarkId, destination, () => {
-      if (chrome?.runtime?.lastError) {
-        reject(new Error(chrome.runtime.lastError.message));
-      } else {
-        resolve();
-      }
-    });
-  });
+  const move = getChrome()?.bookmarks?.move;
+  if (!move) throw new Error("Chrome bookmarks move API is not available");
+  await callChromeApi<unknown>((done) => move(bookmarkId, destination, (result) => done(result)), "移动书签失败");
 }
 
 /**
@@ -121,14 +92,10 @@ export async function removeBookmarkFolder(folderId: string): Promise<void> {
     throw new Error("Chrome bookmarks API is not available");
   }
 
-  const chrome = getChrome();
-  return new Promise((resolve, reject) => {
-    chrome!.bookmarks!.removeTree?.(folderId, () => {
-      if (chrome?.runtime?.lastError) {
-        reject(new Error(chrome.runtime.lastError.message));
-      } else {
-        resolve();
-      }
-    });
-  });
+  const removeTree = getChrome()?.bookmarks?.removeTree;
+  if (!removeTree) throw new Error("Chrome bookmarks removeTree API is not available");
+  await callChromeApi<undefined>(
+    (done) => removeTree(folderId, () => done(undefined)),
+    "删除书签文件夹失败",
+  );
 }

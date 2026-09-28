@@ -4,9 +4,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LayoutSettingsPanel } from "@/features/settings/ui/LayoutSettingsPanel";
 import { Accordion } from "@/shared/ui/primitives/accordion";
 
-const { toastMock, saveAppearanceMock, storageGetMock, storageSetMock } = vi.hoisted(() => ({
+const { toastMock, persistAppearanceMock, storageGetMock, storageSetMock } = vi.hoisted(() => ({
   toastMock: vi.fn(),
-  saveAppearanceMock: vi.fn(),
+  persistAppearanceMock: vi.fn(),
   storageGetMock: vi.fn(),
   storageSetMock: vi.fn(),
 }));
@@ -19,7 +19,7 @@ vi.mock("@/features/appearance", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/appearance")>();
   return {
     ...actual,
-    saveAppearance: saveAppearanceMock,
+    persistAppearance: persistAppearanceMock,
   };
 });
 
@@ -50,12 +50,12 @@ describe("LayoutSettingsPanel", () => {
     vi.clearAllMocks();
     storageGetMock.mockResolvedValue(null);
     storageSetMock.mockResolvedValue(undefined);
-    saveAppearanceMock.mockResolvedValue(undefined);
+    persistAppearanceMock.mockResolvedValue(undefined);
     HTMLElement.prototype.scrollIntoView = vi.fn();
   });
 
   it("shows a destructive toast when saving appearance settings fails", async () => {
-    saveAppearanceMock.mockRejectedValueOnce(new Error("存储配额不足"));
+    persistAppearanceMock.mockRejectedValueOnce(new Error("存储配额不足"));
     renderLayoutSettingsPanel();
 
     // 第一个 combobox 是“布局方式”，第二个是“卡片密度”。

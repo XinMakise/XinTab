@@ -9,6 +9,12 @@ export const UI_SCALE_MIN = 0.9;
 export const UI_SCALE_MAX = 1.4;
 export const UI_SCALE_DEFAULT = 1;
 
+// The interface is tuned for a 150% Windows desktop scale. On a 125% display
+// scale the same CSS dimensions occupy less physical space, so compensate by
+// scaling the desktop UI up to the same physical size.
+const AUTO_SCALE_REFERENCE_DPR = 1.5;
+const AUTO_SCALE_DESKTOP_MIN_WIDTH = 1200;
+
 export const UI_SCALE_MODE_OPTIONS: Array<{
   value: UIScaleMode;
   label: string;
@@ -17,7 +23,7 @@ export const UI_SCALE_MODE_OPTIONS: Array<{
   {
     value: "auto",
     label: "自动适配",
-    description: "根据高像素密度和可用视口做保守放大。",
+    description: "根据系统缩放和可用视口自动调整界面大小。",
   },
   {
     value: "manual",
@@ -98,6 +104,13 @@ export function resolveAutoUiScale(env: UIScaleEnvironment = getBrowserUiScaleEn
   const width = typeof env.viewportWidth === "number" ? env.viewportWidth : Number.POSITIVE_INFINITY;
 
   if (!Number.isFinite(dpr) || !Number.isFinite(width)) return UI_SCALE_DEFAULT;
+  if (
+    width >= AUTO_SCALE_DESKTOP_MIN_WIDTH &&
+    dpr >= 1.25 &&
+    dpr < AUTO_SCALE_REFERENCE_DPR
+  ) {
+    return normalizeUiScale(AUTO_SCALE_REFERENCE_DPR / dpr);
+  }
   if (dpr >= 1.75 && width >= 1280 && width <= 1800) return 1.14;
   if (dpr >= 1.5 && width >= 1400 && width <= 1900) return 1.1;
 
