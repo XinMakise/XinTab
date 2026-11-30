@@ -18,6 +18,8 @@ import {
   DialogTrigger,
 } from "@/shared/ui/primitives/dialog";
 import { Input } from "@/shared/ui/primitives/input";
+import { isImeComposing } from "@/shared/lib/keyboard";
+import { MAX_CATEGORY_NAME_LENGTH } from "@/shared/lib/limits";
 import { Label } from "@/shared/ui/primitives/label";
 import type { Category } from "@/shared/types/category";
 
@@ -118,9 +120,11 @@ export function ManualNavCategoryBar({
                       <Input
                         id="category-name"
                         placeholder="例如：开发 / 学习"
+                        maxLength={MAX_CATEGORY_NAME_LENGTH}
                         value={newCategoryName}
                         onChange={(event) => onNewCategoryNameChange(event.target.value)}
                         onKeyDown={(event) => {
+                          if (isImeComposing(event)) return;
                           if (event.key === "Enter") onSubmitNewCategory();
                         }}
                       />

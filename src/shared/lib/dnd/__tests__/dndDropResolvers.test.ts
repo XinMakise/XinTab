@@ -157,6 +157,24 @@ describe("dndDropResolvers", () => {
     });
   });
 
+  it("uses the injected url comparator for duplicate bookmark detection", () => {
+    const categories = buildCategories();
+
+    expect(
+      resolveQuickEditDragEndAction({
+        categories,
+        activeId: qeBookmarkLinkId("bookmark-1"),
+        activeLink: { title: "One Copy", url: "https://one.example/" },
+        overId: qeManualCategoryId("cat-a"),
+        urlsEqual: (left, right) => left.replace(/\/$/, "") === right.replace(/\/$/, ""),
+      }),
+    ).toEqual({
+      kind: "duplicate-bookmark",
+      link: { title: "One Copy", url: "https://one.example/" },
+      targetCategoryId: "cat-a",
+    });
+  });
+
   it("resolves Quick Edit nav drag into move action", () => {
     const categories = buildCategories();
 

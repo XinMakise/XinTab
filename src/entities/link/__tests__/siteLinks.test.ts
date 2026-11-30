@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  getComparableSiteUrl,
   getSiteIconTextLayout,
   getSuggestedSiteIconText,
   isCustomSiteTitle,
@@ -14,6 +15,21 @@ describe("siteLinks", () => {
     expect(normalizeSiteUrl("github.com")).toBe("https://github.com");
     expect(normalizeSiteUrl(" https://openai.com ")).toBe("https://openai.com");
     expect(normalizeSiteUrl("")).toBe("");
+  });
+
+  it("validates and canonicalizes urls before they are stored", () => {
+    expect(normalizeSiteUrl("HTTPS://Example.com/Path")).toBe("https://example.com/Path");
+    expect(normalizeSiteUrl("localhost:3000")).toBe("https://localhost:3000");
+    expect(normalizeSiteUrl("example.com:8443/app")).toBe("https://example.com:8443/app");
+    expect(normalizeSiteUrl("javascript:alert(1)")).toBe("");
+    expect(normalizeSiteUrl("ftp://example.com")).toBe("");
+    expect(normalizeSiteUrl("not a valid url")).toBe("");
+  });
+
+  it("builds comparable keys without scheme, www, or trailing slashes", () => {
+    expect(getComparableSiteUrl("https://www.Example.com/")).toBe("https://example.com/");
+    expect(getComparableSiteUrl("http://example.com/path/")).toBe("https://example.com/path");
+    expect(getComparableSiteUrl("not a valid url")).toBe("");
   });
 
   it("compares equivalent site urls while preserving page-level differences", () => {

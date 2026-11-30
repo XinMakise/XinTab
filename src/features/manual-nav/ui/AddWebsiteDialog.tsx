@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from "@/shared/ui/primitives/select";
 import { getSuggestedSiteTitle, normalizeSiteLinkIcon, normalizeSiteUrl } from "@/entities/link";
+import { MAX_LINK_TITLE_LENGTH, MAX_URL_LENGTH } from "@/shared/lib/limits";
 import { SiteCandidatePicker } from "@/features/site-candidates";
 import { shouldUseCompactAddWebsiteCard } from "@/features/manual-nav/lib/addWebsiteLayout";
 import type { Category } from "@/shared/types/category";
@@ -249,6 +250,7 @@ export function AddWebsiteDialog({
                 <Label htmlFor="url">网址</Label>
                 <Input
                   id="url"
+                  maxLength={MAX_URL_LENGTH}
                   placeholder="https://example.com 或 example.com"
                   value={rawUrl}
                   onChange={(e) => handleUrlChange(e.target.value)}
@@ -259,7 +261,7 @@ export function AddWebsiteDialog({
                 <Label htmlFor="title">名称（可选）</Label>
                 <Input
                   id="title"
-                  maxLength={200}
+                  maxLength={MAX_LINK_TITLE_LENGTH}
                   placeholder="例如：我的工具箱"
                   value={title}
                   onChange={(e) => handleTitleChange(e.target.value)}

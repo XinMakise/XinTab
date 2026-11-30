@@ -105,21 +105,38 @@ function isWideGlyph(char: string): boolean {
   return !isAsciiAlphaNumeric(char);
 }
 
+const EXPLICIT_URL_SCHEME_PATTERN = /^[a-z][a-z0-9+.-]*:\/\//i;
+
 export function normalizeSiteUrl(raw: string): string {
   const value = raw.trim();
   if (!value) return "";
-  if (value.startsWith("http://") || value.startsWith("https://")) return value;
-  return `https://${value}`;
+
+  // Only treat `scheme://` as an explicit protocol; `localhost:3000` and
+  // `example.com:8080` are host:port inputs that still need an https prefix.
+  const candidate = EXPLICIT_URL_SCHEME_PATTERN.test(value) ? value : `https://${value}`;
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
+    if (!parsed.hostname) return "";
+
+    const normalized = parsed.toString();
+    // Keep root URLs tidy: https://example.com/ -> https://example.com
+    return parsed.pathname === "/" && !parsed.search && !parsed.hash
+      ? normalized.replace(/\/$/, "")
+      : normalized;
+  } catch {
+    return "";
+  }
 }
 
-function normalizeUrlForComparison(raw: string): string {
+/** Normalized key used for URL duplicate detection and merge imports. */
+export function getComparableSiteUrl(raw: string): string {
   const normalized = normalizeSiteUrl(raw);
   if (!normalized) return "";
 
   try {
     const parsed = new URL(normalized);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return normalized;
-
     parsed.protocol = "https:";
     parsed.hostname = parsed.hostname.replace(/^www\./, "").toLowerCase();
 
@@ -132,8 +149,8 @@ function normalizeUrlForComparison(raw: string): string {
 }
 
 export function isSameSiteUrl(a: string, b: string): boolean {
-  const left = normalizeUrlForComparison(a);
-  const right = normalizeUrlForComparison(b);
+  const left = getComparableSiteUrl(a);
+  const right = getComparableSiteUrl(b);
   return !!left && left === right;
 }
 

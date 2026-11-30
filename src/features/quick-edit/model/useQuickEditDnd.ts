@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { type DragEndEvent } from "@dnd-kit/core";
 
+import { isSameSiteUrl } from "@/entities/link";
 import { toast } from "@/shared/ui/primitives/use-toast";
 import { useQuickEditDndSession } from "@/features/quick-edit/model/useQuickEditDndSession";
 import { resolveQuickEditDragEndAction } from "@/shared/lib/dnd/dndDropResolvers";
@@ -9,7 +10,7 @@ import type { SiteLink } from "@/shared/types/link";
 
 interface UseQuickEditDndOptions {
   categories: Category[];
-  onAddLink: (categoryId: string, link: SiteLink) => void;
+  onAddLink: (categoryId: string, link: SiteLink) => boolean | void;
   onMoveLink?: (
     linkId: string,
     fromCategoryId: string,
@@ -44,6 +45,7 @@ export function useQuickEditDnd({
         activeId: e.active.id,
         activeLink: (e.active.data.current?.link as SiteLink | undefined) ?? null,
         overId: activeType === "bookmark-link" ? e.over?.id : (e.over?.id ?? lastOverIdRef.current),
+        urlsEqual: isSameSiteUrl,
       });
       resetDragState();
       if (!action) return;
@@ -63,7 +65,8 @@ export function useQuickEditDnd({
           url: action.link.url,
         };
 
-        onAddLink(action.targetCategoryId, newLink);
+        const added = onAddLink(action.targetCategoryId, newLink);
+        if (added === false) return;
 
         if (action.targetIndex >= 0 && onMoveLink) {
           onMoveLink(

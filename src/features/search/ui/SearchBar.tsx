@@ -25,6 +25,7 @@ import {
   subscribeSearchSettings,
 } from "@/features/search/lib/searchSettingsStore";
 import { useSearchSuggestions } from "@/features/search/model/useSearchSuggestions";
+import { isImeComposing } from "@/shared/lib/keyboard";
 import type { SearchEngine, SearchSettings, SearchSuggestionItem } from "@/shared/types/search";
 
 import { AddSearchEngineDialog } from "./AddSearchEngineDialog";
@@ -148,6 +149,10 @@ export function SearchBar({ onSettingsChange }: SearchBarProps) {
   }, []);
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
+    // Enter/Arrow keys during Chinese/Japanese/Korean composition belong to
+    // the IME candidate window, not to the search bar.
+    if (isImeComposing(e)) return;
+
     if (e.key === "ArrowDown" && suggestions.length > 0) {
       e.preventDefault();
       setActiveSuggestionIndex((prev) => (prev + 1 + suggestions.length) % suggestions.length);
@@ -176,20 +181,11 @@ export function SearchBar({ onSettingsChange }: SearchBarProps) {
       }
 
       handleSearch();
-    } else if (e.key === "Tab") {
-      e.preventDefault();
-      const currentIndex = allEngines.findIndex((eng) => eng.id === activeEngine.id);
-      const nextIndex = (currentIndex + 1) % allEngines.length;
-      saveSettings({ ...settings, activeEngineId: allEngines[nextIndex].id });
     }
   }, [
-    activeEngine.id,
     activeSuggestionIndex,
-    allEngines,
     handleOpenSuggestion,
     handleSearch,
-    saveSettings,
-    settings,
     showSuggestions,
     suggestions,
   ]);

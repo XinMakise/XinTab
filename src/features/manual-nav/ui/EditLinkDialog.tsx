@@ -11,6 +11,7 @@ import {
 import { Input } from "@/shared/ui/primitives/input";
 import { Label } from "@/shared/ui/primitives/label";
 import { getSuggestedSiteTitle, isCustomSiteTitle, normalizeSiteLinkIcon, normalizeSiteUrl } from "@/entities/link";
+import { MAX_LINK_TITLE_LENGTH, MAX_URL_LENGTH } from "@/shared/lib/limits";
 import type { SiteLink, SiteLinkIcon } from "@/shared/types/link";
 
 import { SiteLinkIconEditor } from "./SiteLinkIconEditor";
@@ -24,7 +25,7 @@ export function EditLinkDialog({
   link: SiteLink;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSave: (link: SiteLink) => void;
+  onSave: (link: SiteLink) => boolean | void;
 }) {
   const [rawUrl, setRawUrl] = useState(link.url);
   const [title, setTitle] = useState(link.title);
@@ -62,13 +63,13 @@ export function EditLinkDialog({
 
   const submit = () => {
     if (!canSubmit) return;
-    onSave({
+    const saved = onSave({
       ...link,
       url: normalizedUrl,
       title: effectiveTitle,
       icon: normalizeSiteLinkIcon(icon),
     });
-    onOpenChange(false);
+    if (saved !== false) onOpenChange(false);
   };
 
   return (
@@ -83,6 +84,7 @@ export function EditLinkDialog({
             <Label htmlFor="edit-url">网址</Label>
             <Input
               id="edit-url"
+              maxLength={MAX_URL_LENGTH}
               placeholder="https://example.com 或 example.com"
               value={rawUrl}
               onChange={(e) => handleUrlChange(e.target.value)}
@@ -93,7 +95,7 @@ export function EditLinkDialog({
             <Label htmlFor="edit-title">名称</Label>
             <Input
               id="edit-title"
-              maxLength={200}
+              maxLength={MAX_LINK_TITLE_LENGTH}
               placeholder="例如：我的工具箱"
               value={title}
               onChange={(e) => handleTitleChange(e.target.value)}

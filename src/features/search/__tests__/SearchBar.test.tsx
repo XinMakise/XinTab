@@ -96,7 +96,7 @@ describe("SearchBar", () => {
     });
   });
 
-  it("cycles search engines with Tab and persists the new selection", async () => {
+  it("does not hijack Tab to change search engines", async () => {
     const onSettingsChange = vi.fn();
 
     render(<SearchBar onSettingsChange={onSettingsChange} />);
@@ -104,19 +104,22 @@ describe("SearchBar", () => {
     const input = await screen.findByPlaceholderText("在 Bing 中搜索...");
     fireEvent.keyDown(input, { key: "Tab" });
 
-    await waitFor(() => {
-      expect(screen.getByPlaceholderText("在 百度 中搜索...")).toBeInTheDocument();
-    });
-    expect(onSettingsChange).toHaveBeenCalledWith(
+    expect(screen.getByPlaceholderText("在 Bing 中搜索...")).toBeInTheDocument();
+    expect(onSettingsChange).not.toHaveBeenCalled();
+    expect(storageSetMock).not.toHaveBeenCalledWith(
+      SEARCH_SETTINGS_KEY,
       expect.objectContaining({ activeEngineId: "baidu" }),
     );
+  });
 
-    await waitFor(() => {
-      expect(storageSetMock).toHaveBeenCalledWith(
-        SEARCH_SETTINGS_KEY,
-        expect.objectContaining({ activeEngineId: "baidu" }),
-      );
-    });
+  it("ignores Enter while an IME is composing", async () => {
+    render(<SearchBar />);
+
+    const input = await screen.findByPlaceholderText("在 Bing 中搜索...");
+    fireEvent.change(input, { target: { value: "中文" } });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true, keyCode: 229 });
+
+    expect(openMock).not.toHaveBeenCalled();
   });
 
   it("falls back to Bing when the active custom engine is removed", async () => {

@@ -26,6 +26,25 @@ describe("QuickEditCreateCategoryRow", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
+  it("ignores Enter while an IME is composing and caps category names", () => {
+    const onSubmit = vi.fn();
+
+    render(
+      <QuickEditCreateCategoryRow
+        value="新分类"
+        onValueChange={() => {}}
+        onSubmit={onSubmit}
+        onCancel={() => {}}
+      />,
+    );
+
+    const input = screen.getByPlaceholderText("新分类名称");
+    expect(input).toHaveAttribute("maxLength", "100");
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true, keyCode: 229 });
+
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it("disables submit button for blank value", () => {
     render(
       <QuickEditCreateCategoryRow

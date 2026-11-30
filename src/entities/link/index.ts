@@ -2,6 +2,7 @@ export {
   DEFAULT_SITE_ICON_COLOR,
   DEFAULT_SITE_ICON_PRESET,
   getSiteIconForeground,
+  getComparableSiteUrl,
   getSiteIconKey,
   getSiteIconPreset,
   getSiteIconTextLayout,

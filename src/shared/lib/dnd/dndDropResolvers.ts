@@ -203,6 +203,7 @@ type ResolveQuickEditDragEndActionOptions = {
   activeId: UniqueIdentifier;
   activeLink?: { title: string; url: string } | null;
   overId: UniqueIdentifier | null | undefined;
+  urlsEqual?: (left: string, right: string) => boolean;
 };
 
 export function resolveQuickEditDragEndAction({
@@ -210,6 +211,7 @@ export function resolveQuickEditDragEndAction({
   activeId,
   activeLink,
   overId,
+  urlsEqual = (left, right) => left === right,
 }: ResolveQuickEditDragEndActionOptions): QuickEditDragEndAction | null {
   const bookmarkLinkId = parseQeBookmarkLinkId(activeId);
   if (bookmarkLinkId) {
@@ -219,7 +221,7 @@ export function resolveQuickEditDragEndAction({
     if (!bookmarkDrop) return null;
 
     const targetCategory = categories.find((category) => category.id === bookmarkDrop.targetCategoryId);
-    if (targetCategory?.links.some((link) => link.url === activeLink.url)) {
+    if (targetCategory?.links.some((link) => urlsEqual(link.url, activeLink.url))) {
       return {
         kind: "duplicate-bookmark",
         link: activeLink,

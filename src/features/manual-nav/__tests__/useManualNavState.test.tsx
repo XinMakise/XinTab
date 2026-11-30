@@ -196,16 +196,56 @@ describe("useManualNavState", () => {
 
     mockedStorage.set.mockClear();
 
+    let added: boolean | undefined;
     act(() => {
-      result.current.onAddLink("saved", {
+      added = result.current.onAddLink("saved", {
         id: "link-duplicate",
         title: "Example duplicate",
         url: "https://www.example.com/",
       });
     });
 
+    expect(added).toBe(false);
     expect(result.current.state.categories[0]?.links).toHaveLength(1);
     expect(mockedStorage.set).not.toHaveBeenCalled();
+    expect(mockedToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "已存在" }),
+    );
+  });
+
+  it("rejects editing a link to an equivalent URL already in the category", async () => {
+    mockedStorage.get.mockResolvedValueOnce({
+      categories: [
+        {
+          id: "saved",
+          name: "已保存",
+          links: [
+            { id: "link-1", title: "Example", url: "https://example.com" },
+            { id: "link-2", title: "Other", url: "https://other.example" },
+          ],
+        },
+      ],
+      ui: {},
+    });
+    const setActiveCategoryId = vi.fn();
+
+    const { result } = renderHook(() => useManualNavState({ setActiveCategoryId }));
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    let saved: boolean | undefined;
+    act(() => {
+      saved = result.current.onUpdateLink("saved", {
+        id: "link-2",
+        title: "Other",
+        url: "https://www.example.com/",
+      });
+    });
+
+    expect(saved).toBe(false);
+    expect(result.current.state.categories[0]?.links[1]?.url).toBe("https://other.example");
     expect(mockedToast).toHaveBeenCalledWith(
       expect.objectContaining({ title: "已存在" }),
     );

@@ -4,6 +4,8 @@ import { useSortable } from "@dnd-kit/sortable";
 import { useDroppable, useDndContext } from "@dnd-kit/core";
 import { Button } from "@/shared/ui/primitives/button";
 import { Input } from "@/shared/ui/primitives/input";
+import { isImeComposing } from "@/shared/lib/keyboard";
+import { MAX_CATEGORY_NAME_LENGTH } from "@/shared/lib/limits";
 import { cn } from "@/shared/lib/cn";
 
 export interface SortableCategoryButtonProps {
@@ -57,6 +59,7 @@ export const SortableCategoryButton = React.memo(function SortableCategoryButton
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (isImeComposing(e)) return;
     if (e.key === "Enter") {
       handleSubmitEdit();
     } else if (e.key === "Escape") {
@@ -135,6 +138,7 @@ export const SortableCategoryButton = React.memo(function SortableCategoryButton
         <Input
           ref={inputRef}
           value={editValue}
+          maxLength={MAX_CATEGORY_NAME_LENGTH}
           onChange={(e) => setEditValue(e.target.value)}
           onBlur={handleSubmitEdit}
           onKeyDown={handleKeyDown}
