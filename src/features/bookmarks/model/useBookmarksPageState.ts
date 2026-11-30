@@ -56,7 +56,9 @@ export function useBookmarksPageState() {
       }
       return false;
     } finally {
-      if (seq === requestSeqRef.current && options?.showLoading) {
+      // The latest request (including a focus refresh that superseded the
+      // initial load) is responsible for ending the loading state.
+      if (seq === requestSeqRef.current) {
         setLoading(false);
       }
     }
