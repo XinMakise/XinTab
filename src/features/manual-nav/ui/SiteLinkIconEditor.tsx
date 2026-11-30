@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { SiteIcon } from "@/shared/ui/links/SiteIcon";
 import { Button } from "@/shared/ui/primitives/button";
@@ -19,7 +19,6 @@ import {
   SITE_ICON_COLORS,
   SITE_ICON_PRESETS,
   subscribeSiteIconSettings,
-  type SiteIconSettings,
 } from "@/entities/link";
 import { cn } from "@/shared/lib/cn";
 import type { SiteLinkIcon } from "@/shared/types/link";
@@ -31,10 +30,6 @@ const MAX_VALIDATED_AUTO_ICON_CANDIDATES = 12;
 function getIconMode(icon?: SiteLinkIcon): IconMode {
   if (!icon) return "auto";
   return icon.type;
-}
-
-function areSiteIconSettingsEqual(a: SiteIconSettings, b: SiteIconSettings): boolean {
-  return a.useThirdPartyIconServices === b.useThirdPartyIconServices;
 }
 
 function AutoIconCandidateButton({
@@ -156,7 +151,11 @@ export function SiteLinkIconEditor({
 }) {
   const normalizedValue = normalizeSiteLinkIcon(value);
   const mode = getIconMode(value);
-  const [siteIconSettings, setSiteIconSettings] = useState<SiteIconSettings>(() => getCurrentSiteIconSettings());
+  const siteIconSettings = useSyncExternalStore(
+    subscribeSiteIconSettings,
+    getCurrentSiteIconSettings,
+    getCurrentSiteIconSettings,
+  );
   const [validatedAutoIconCandidates, setValidatedAutoIconCandidates] = useState<string[]>([]);
   const [validatingAutoIconCandidates, setValidatingAutoIconCandidates] = useState(false);
   const previewTitle = title.trim() || "网站";
@@ -177,19 +176,8 @@ export function SiteLinkIconEditor({
   }, [siteIconSettings.useThirdPartyIconServices, url]);
 
   useEffect(() => {
-    // Compare against the latest value before scheduling a render: the settings
-    // load resolves from a microtask, and a same-value update would still count
-    // as an update outside the caller's act() scope.
-    const applyIfChanged = (next: SiteIconSettings) => {
-      if (areSiteIconSettingsEqual(getCurrentSiteIconSettings(), next)) return;
-      setSiteIconSettings(next);
-    };
-
-    void loadSiteIconSettings().then((saved) => {
-      applyIfChanged(saved);
-    });
-    return subscribeSiteIconSettings((next) => {
-      applyIfChanged(next);
+    void loadSiteIconSettings().catch((error) => {
+      console.warn("Failed to load site icon settings", error);
     });
   }, []);
 

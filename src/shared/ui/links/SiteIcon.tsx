@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import {
   buildAutoSiteIconCandidates,
@@ -14,7 +14,6 @@ import {
   selectAutoSiteIconUpgradeCandidates,
   setCachedAutoSiteIconSrc,
   subscribeSiteIconSettings,
-  type SiteIconSettings,
 } from "@/entities/link";
 import {
   getSiteIconForeground,
@@ -374,18 +373,16 @@ export const SiteIcon = React.memo(function SiteIcon({
     return Math.min(256, Math.max(32, Math.ceil(iconSize * devicePixelRatio)));
   }, [iconSize]);
 
-  const [siteIconSettings, setSiteIconSettings] = useState(() => getCurrentSiteIconSettings());
+  const siteIconSettings = useSyncExternalStore(
+    subscribeSiteIconSettings,
+    getCurrentSiteIconSettings,
+    getCurrentSiteIconSettings,
+  );
 
   useEffect(() => {
-    // The settings load resolves from a microtask; skip same-value updates so a
-    // no-op never schedules a render outside the caller's act() scope.
-    const applyIfChanged = (next: SiteIconSettings) => {
-      if (next === getCurrentSiteIconSettings()) return;
-      setSiteIconSettings(next);
-    };
-
-    void loadSiteIconSettings().then(applyIfChanged);
-    return subscribeSiteIconSettings(applyIfChanged);
+    void loadSiteIconSettings().catch((error) => {
+      console.warn("Failed to load site icon settings", error);
+    });
   }, []);
 
   const candidates = useMemo(

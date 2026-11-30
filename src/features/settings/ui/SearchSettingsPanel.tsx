@@ -133,9 +133,13 @@ export function SearchSettingsPanel({
   );
 
   useEffect(() => {
-    void loadSearchSettings().then((saved) => {
-      setSearchSettings(saved);
-    });
+    void loadSearchSettings()
+      .then((saved) => {
+        setSearchSettings(saved);
+      })
+      .catch((error) => {
+        console.warn("Failed to load search settings", error);
+      });
   }, []);
 
   useEffect(() => {
@@ -145,9 +149,13 @@ export function SearchSettingsPanel({
   }, []);
 
   useEffect(() => {
-    void loadSiteIconSettings().then((saved) => {
-      setSiteIconSettings(saved);
-    });
+    void loadSiteIconSettings()
+      .then((saved) => {
+        setSiteIconSettings(saved);
+      })
+      .catch((error) => {
+        console.warn("Failed to load site icon settings", error);
+      });
     return subscribeSiteIconSettings((next) => {
       setSiteIconSettings(next);
     });
