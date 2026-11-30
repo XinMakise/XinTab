@@ -85,7 +85,7 @@ describe("siteCandidateApi", () => {
       "https://xintab-site-catalog.pages.dev/v1/icons/github.svg",
     );
     expect(buildAutoSiteIconCandidates("https://github.com")[0]).toBe(
-      "https://github.com/apple-touch-icon.png",
+      "https://xintab-site-catalog.pages.dev/v1/icons/github.svg",
     );
   });
 

@@ -1,14 +1,56 @@
 import { normalizeSiteUrl } from "./siteLinks";
-import { getHostVariants, normalizeComparableHost } from "./siteHost";
+import { getHostVariants, getRegistrableDomain, normalizeComparableHost } from "./siteHost";
 
-const AUTO_SITE_ICON_CACHE_KEY = "xintab:auto-site-icon-cache:v3";
+const AUTO_SITE_ICON_CACHE_KEY = "xintab:auto-site-icon-cache:v4";
 const CURATED_SITE_ICON_CACHE_KEY = "xintab:curated-site-icon-cache:v1";
 const MAX_AUTO_SITE_ICON_CACHE_SIZE = 200;
 const MAX_CURATED_SITE_ICON_CACHE_SIZE = 500;
 const MIN_USABLE_AUTO_ICON_SIZE = 16;
-const CHROME_FAVICON_SIZE = 256;
 
-const autoSiteIconCache = new Map<string, string>();
+// Chrome's `_favicon` endpoint scales whatever bitmap it has cached into the
+// requested size, so the size caps quality instead of improving it. Ask for the
+// device-pixel size of the rendered icon so retina screens get a sharp bitmap
+// rather than an upscaled 32px one.
+const DEFAULT_CHROME_FAVICON_SIZE = 128;
+const MIN_CHROME_FAVICON_SIZE = 32;
+const MAX_CHROME_FAVICON_SIZE = 256;
+
+/**
+ * Icon quality rank, lowest is best. This is the single ordering used for both
+ * "which source wins" and "is a newly resolved source worth swapping in".
+ *
+ * Order rationale (see docs/local research): the only reliably high resolution
+ * sources are the site's own vector icon and its touch/PWA PNGs. A site's
+ * `favicon.ico` is usually 16-32px, and Chrome's cached favicon is a scaled
+ * copy of whatever the site declared, so it beats a bare `.ico` but loses to a
+ * real 180/192px asset.
+ */
+const SITE_ICON_PRIORITY = {
+  curated: 10,
+  faviconSvg: 20,
+  appleTouch: 24,
+  android192: 28,
+  android512: 32,
+  png32: 40,
+  chrome: 50,
+  ico: 60,
+  google: 70,
+  duckduckgo: 75,
+  faviconIm: 80,
+  simpleIcons: 90,
+  unknown: 100,
+} as const;
+
+const HIGH_RESOLUTION_PRIORITY_THRESHOLD = SITE_ICON_PRIORITY.chrome;
+
+type AutoSiteIconCacheEntry = {
+  /** Best icon source resolved so far for this host. */
+  src?: string;
+  /** Whether the high resolution upgrade probe already ran for this host. */
+  probed?: boolean;
+};
+
+const autoSiteIconCache = new Map<string, AutoSiteIconCacheEntry>();
 const curatedSiteIconCache = new Map<string, string>();
 let autoSiteIconCacheHydrated = false;
 let curatedSiteIconCacheHydrated = false;
@@ -99,12 +141,14 @@ function isPrivateSiteHost(host: string): boolean {
 }
 
 function buildOriginIconCandidates(origin: string): string[] {
+  // Ordered high resolution first. `/favicon.svg` is vector and stays sharp at
+  // any density; the touch/PWA PNGs are 180-512px; `favicon.ico` is the
+  // last-resort 16-32px file almost every site ships.
   const paths = [
-    "/apple-touch-icon.png",
-    "/apple-touch-icon-180x180.png",
-    "/android-chrome-512x512.png",
-    "/android-chrome-192x192.png",
     "/favicon.svg",
+    "/apple-touch-icon.png",
+    "/android-chrome-192x192.png",
+    "/android-chrome-512x512.png",
     "/favicon-32x32.png",
     "/favicon.ico",
   ];
@@ -133,23 +177,46 @@ function buildSimpleIconCandidates(hostVariants: string[]): string[] {
   return [...slugs].map((slug) => `https://cdn.simpleicons.org/${encodeURIComponent(slug)}`);
 }
 
-function buildChromeFaviconCandidates(pageUrl: string, hostVariants: string[]): string[] {
+// Chrome keeps a cache entry per (pageUrl, size). Quantising the requested size
+// keeps that cache small while still covering the device-pixel size of the icon
+// box, so a retina screen never gets an upscaled 32px bitmap.
+const CHROME_FAVICON_SIZE_STEPS = [32, 48, 64, 96, 128, 192, 256] as const;
+
+function normalizeChromeFaviconSize(size?: number): number {
+  const requested =
+    typeof size === "number" && Number.isFinite(size) ? Math.round(size) : DEFAULT_CHROME_FAVICON_SIZE;
+  const clamped = Math.min(
+    MAX_CHROME_FAVICON_SIZE,
+    Math.max(MIN_CHROME_FAVICON_SIZE, requested),
+  );
+
+  return CHROME_FAVICON_SIZE_STEPS.find((step) => step >= clamped) ?? MAX_CHROME_FAVICON_SIZE;
+}
+
+function buildChromeFaviconCandidates(pageUrl: string, requestedSize?: number): string[] {
   const runtime = (globalThis as {
     chrome?: { runtime?: { getURL?: (path: string) => string } };
   }).chrome?.runtime;
 
   if (!runtime?.getURL) return [];
   const getRuntimeUrl = runtime.getURL;
+  const size = normalizeChromeFaviconSize(requestedSize);
 
   try {
     const stablePageUrl = new URL(pageUrl);
     stablePageUrl.search = "";
     stablePageUrl.hash = "";
+    const registrableHost = getRegistrableDomain(stablePageUrl.hostname);
+    const relevantHosts = [...new Set([
+      stablePageUrl.hostname,
+      registrableHost,
+      ...(registrableHost.includes(".") ? [`www.${registrableHost}`] : []),
+    ])];
 
     const pageUrlVariants = [
       stablePageUrl.toString(),
       stablePageUrl.origin,
-      ...hostVariants.flatMap((host) => {
+      ...relevantHosts.flatMap((host) => {
         const origin = `${stablePageUrl.protocol}//${host}`;
         const variants = [origin];
         if (!host.startsWith("www.") && host.includes(".")) {
@@ -163,7 +230,7 @@ function buildChromeFaviconCandidates(pageUrl: string, hostVariants: string[]): 
       .map((variant) => {
         const url = new URL(getRuntimeUrl("/_favicon/"));
         url.searchParams.set("pageUrl", variant);
-        url.searchParams.set("size", String(CHROME_FAVICON_SIZE));
+        url.searchParams.set("size", String(size));
         return url.toString();
       })
       .filter((candidate, index, items) => items.indexOf(candidate) === index);
@@ -193,17 +260,75 @@ function isGoogleFaviconCandidate(parsed: URL): boolean {
   return parsed.hostname === "www.google.com" && parsed.pathname === "/s2/favicons";
 }
 
-function isChromeFaviconCandidate(parsed: URL): boolean {
+function isSiteOwnIconCandidate(parsed: URL): boolean {
+  return getSiteIconPathPriority(parsed.pathname) !== undefined;
+}
+
+function getSiteIconPathPriority(pathname: string): number | undefined {
+  if (pathname.endsWith("/favicon.svg")) return SITE_ICON_PRIORITY.faviconSvg;
+  if (pathname.includes("apple-touch-icon")) return SITE_ICON_PRIORITY.appleTouch;
+  if (pathname.endsWith("/android-chrome-192x192.png")) return SITE_ICON_PRIORITY.android192;
+  if (pathname.endsWith("/android-chrome-512x512.png")) return SITE_ICON_PRIORITY.android512;
+  if (pathname.endsWith("/favicon-32x32.png")) return SITE_ICON_PRIORITY.png32;
+  if (pathname.endsWith("/favicon.ico")) return SITE_ICON_PRIORITY.ico;
+  return undefined;
+}
+
+/**
+ * True when the source is expected to render sharply in a small icon box: the
+ * site's vector icon or one of its touch/PWA bitmaps. Used to decide whether an
+ * already shown icon is still worth upgrading.
+ */
+export function isHighResolutionAutoSiteIconSrc(src: string): boolean {
+  return getAutoSiteIconSourcePriority(src) < HIGH_RESOLUTION_PRIORITY_THRESHOLD;
+}
+
+function isChromeFaviconUrl(parsed: URL): boolean {
   return parsed.protocol === "chrome-extension:" && parsed.pathname === "/_favicon/";
 }
 
-function isSiteOwnIconCandidate(parsed: URL): boolean {
-  return (
-    parsed.pathname.endsWith("/favicon.ico") ||
-    parsed.pathname.endsWith("/favicon.svg") ||
-    parsed.pathname.includes("apple-touch-icon") ||
-    parsed.pathname.includes("android-chrome")
-  );
+/**
+ * Picks the subset of candidates worth probing next.
+ *
+ * Used for two jobs with the same rule: upgrading an icon that is already on
+ * screen, and building the fallback ladder when nothing is shown yet. Only
+ * sources strictly better than `currentSrc` are returned, Chrome's own endpoint
+ * is never probed (it is already rendered directly), and the result is capped
+ * because every extra probe is a request — usually a 404 — to the site.
+ */
+export function selectAutoSiteIconUpgradeCandidates(
+  candidates: string[],
+  options: { limit?: number; currentSrc?: string; exclude?: readonly string[] } = {},
+): string[] {
+  const limit = Math.max(0, options.limit ?? 3);
+  const threshold = options.currentSrc
+    ? getAutoSiteIconSourcePriority(options.currentSrc)
+    : Number.POSITIVE_INFINITY;
+  const excluded = new Set(options.exclude ?? []);
+  if (options.currentSrc) excluded.add(options.currentSrc);
+
+  const selected: string[] = [];
+  if (limit === 0) return selected;
+
+  for (const candidate of candidates) {
+    if (selected.length >= limit) break;
+    if (excluded.has(candidate)) continue;
+
+    let parsed: URL;
+    try {
+      parsed = new URL(candidate);
+    } catch {
+      continue;
+    }
+
+    if (isChromeFaviconUrl(parsed)) continue;
+    if (getAutoSiteIconSourcePriority(candidate) >= threshold) continue;
+
+    excluded.add(candidate);
+    selected.push(candidate);
+  }
+
+  return selected;
 }
 
 function hydrateCuratedSiteIconCache() {
@@ -262,9 +387,20 @@ function hydrateAutoSiteIconCache() {
     if (!parsed || typeof parsed !== "object") return;
 
     for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-      if (typeof key === "string" && typeof value === "string") {
-        autoSiteIconCache.set(key, value);
+      if (typeof key !== "string") continue;
+
+      if (typeof value === "string") {
+        autoSiteIconCache.set(key, { src: value, probed: true });
+        continue;
       }
+
+      if (!value || typeof value !== "object") continue;
+
+      const entry = value as AutoSiteIconCacheEntry;
+      autoSiteIconCache.set(key, {
+        src: typeof entry.src === "string" ? entry.src : undefined,
+        probed: entry.probed === true,
+      });
     }
   } catch {
     autoSiteIconCache.clear();
@@ -293,6 +429,12 @@ export function getAutoSiteIconCacheKey(url: string): string {
 
 export type BuildAutoSiteIconCandidatesOptions = {
   useThirdPartyIconServices?: boolean;
+  /**
+   * Pixel size requested from Chrome's `_favicon` endpoint. Should be the
+   * device-pixel size of the rendered icon (cssSize * devicePixelRatio) so
+   * retina screens are not fed an upscaled 32px bitmap.
+   */
+  chromeFaviconSize?: number;
 };
 
 export function buildAutoSiteIconCandidates(
@@ -302,41 +444,48 @@ export function buildAutoSiteIconCandidates(
   const parsed = parseSiteUrl(url);
   if (!parsed) return [];
 
-  const protocol = parsed.protocol === "http:" ? "http:" : "https:";
   const hostVariants = getHostVariants(parsed.hostname);
-  const candidateOrigins = hostVariants.map((host) =>
-    host === parsed.hostname ? parsed.origin : `${protocol}//${host}`,
-  );
+  const iconHosts = [...new Set([parsed.hostname, getRegistrableDomain(parsed.hostname)])];
+  const candidateOrigins = parsed.protocol === "https:"
+    ? iconHosts.map((host) => host === parsed.hostname ? parsed.origin : `https://${host}`)
+    : [];
   const originCandidates = candidateOrigins.flatMap((origin) => buildOriginIconCandidates(origin));
   const curatedCandidates = buildCuratedIconCandidates(hostVariants);
-  const chromeFaviconCandidates = buildChromeFaviconCandidates(parsed.href, hostVariants);
+  const chromeFaviconCandidates = buildChromeFaviconCandidates(parsed.href, options.chromeFaviconSize);
   const shouldUseThirdPartyServices =
     options.useThirdPartyIconServices === true && !isPrivateSiteHost(parsed.hostname);
 
   const candidates = shouldUseThirdPartyServices
     ? [
-      ...chromeFaviconCandidates,
-      ...buildGoogleFaviconCandidates(parsed.origin, hostVariants),
-      ...buildDuckDuckGoFaviconCandidates(hostVariants),
-      ...originCandidates,
       ...curatedCandidates,
-      ...buildFaviconServiceCandidates(hostVariants),
-      ...buildSimpleIconCandidates(hostVariants),
+      ...originCandidates,
+      ...chromeFaviconCandidates,
+      ...buildGoogleFaviconCandidates(parsed.origin, iconHosts),
+      ...buildDuckDuckGoFaviconCandidates(iconHosts),
+      ...buildFaviconServiceCandidates(iconHosts),
+      ...buildSimpleIconCandidates(iconHosts),
     ]
-    : [...chromeFaviconCandidates, ...originCandidates, ...curatedCandidates];
+    : [...curatedCandidates, ...originCandidates, ...chromeFaviconCandidates];
 
-  return candidates.filter((candidate, index) => candidates.indexOf(candidate) === index);
+  const deduped = candidates.filter((candidate, index) => candidates.indexOf(candidate) === index);
+
+  // Stable sort by quality so callers that probe in order always try the best
+  // source first, regardless of which builder produced it.
+  return deduped
+    .map((candidate, index) => ({ candidate, index, priority: getAutoSiteIconSourcePriority(candidate) }))
+    .sort((a, b) => a.priority - b.priority || a.index - b.index)
+    .map((entry) => entry.candidate);
 }
 
 export function isUsableAutoSiteIconImage(width: number, height: number, src?: string): boolean {
   if (width < MIN_USABLE_AUTO_ICON_SIZE || height < MIN_USABLE_AUTO_ICON_SIZE) return false;
 
-  // Chrome and Google return a small generic favicon when no real site icon is available.
+  // Google returns a small generic favicon when no real site icon is available.
   // Treat that result as a miss so the resolver can continue to the next source.
   if (src) {
     try {
       const parsed = new URL(src);
-      if (isChromeFaviconCandidate(parsed) || isGoogleFaviconCandidate(parsed)) {
+      if (isGoogleFaviconCandidate(parsed)) {
         return width > MIN_USABLE_AUTO_ICON_SIZE && height > MIN_USABLE_AUTO_ICON_SIZE;
       }
     } catch {
@@ -455,22 +604,70 @@ export function isCacheableAutoSiteIconSrc(src: string): boolean {
 export function getAutoSiteIconSourcePriority(src: string): number {
   try {
     const parsed = new URL(src);
-    if (parsed.protocol === "chrome-extension:" && parsed.pathname === "/_favicon/") return 10;
-    if (isGoogleFaviconCandidate(parsed)) return 20;
-    if (parsed.hostname === "icons.duckduckgo.com") return 25;
-    if (isSiteOwnIconCandidate(parsed)) return 30;
-    if (parsed.hostname === "xintab-site-catalog.pages.dev") return 40;
-    if (parsed.hostname === "favicon.im") return 70;
-    if (parsed.hostname === "cdn.simpleicons.org") return 90;
-    return 60;
+    if (parsed.hostname === "xintab-site-catalog.pages.dev") return SITE_ICON_PRIORITY.curated;
+    if (isSiteOwnIconCandidate(parsed)) {
+      return getSiteIconPathPriority(parsed.pathname) ?? SITE_ICON_PRIORITY.unknown;
+    }
+    if (parsed.protocol === "chrome-extension:" && parsed.pathname === "/_favicon/") {
+      return SITE_ICON_PRIORITY.chrome;
+    }
+    if (isGoogleFaviconCandidate(parsed)) return SITE_ICON_PRIORITY.google;
+    if (parsed.hostname === "icons.duckduckgo.com") return SITE_ICON_PRIORITY.duckduckgo;
+    if (parsed.hostname === "favicon.im") return SITE_ICON_PRIORITY.faviconIm;
+    if (parsed.hostname === "cdn.simpleicons.org") return SITE_ICON_PRIORITY.simpleIcons;
+    return SITE_ICON_PRIORITY.unknown;
   } catch {
-    return 100;
+    return SITE_ICON_PRIORITY.unknown;
   }
 }
 
 export function getCachedAutoSiteIconSrc(cacheKey: string): string | undefined {
   hydrateAutoSiteIconCache();
-  return autoSiteIconCache.get(cacheKey);
+  return autoSiteIconCache.get(cacheKey)?.src;
+}
+
+/**
+ * True when the high resolution upgrade probe already ran for this host and
+ * found nothing better, so the next render can skip the extra requests.
+ */
+export function isAutoSiteIconUpgradeProbed(cacheKey: string): boolean {
+  hydrateAutoSiteIconCache();
+  return autoSiteIconCache.get(cacheKey)?.probed === true;
+}
+
+function touchAutoSiteIconCacheEntry(
+  cacheKey: string,
+  next: AutoSiteIconCacheEntry,
+): boolean {
+  const cached = autoSiteIconCache.get(cacheKey);
+  if (cached && cached.src === next.src && cached.probed === next.probed) return false;
+
+  // Re-insert so the insertion order keeps the most recently used entries last.
+  autoSiteIconCache.delete(cacheKey);
+  autoSiteIconCache.set(cacheKey, next);
+
+  while (autoSiteIconCache.size > MAX_AUTO_SITE_ICON_CACHE_SIZE) {
+    const firstKey = autoSiteIconCache.keys().next().value;
+    if (!firstKey) break;
+    autoSiteIconCache.delete(firstKey);
+  }
+
+  return true;
+}
+
+export function markAutoSiteIconUpgradeProbed(cacheKey: string) {
+  hydrateAutoSiteIconCache();
+
+  const cached = autoSiteIconCache.get(cacheKey);
+  if (cached?.probed === true) return;
+  if (!cached) {
+    touchAutoSiteIconCacheEntry(cacheKey, { probed: true });
+    persistAutoSiteIconCache();
+    return;
+  }
+
+  touchAutoSiteIconCacheEntry(cacheKey, { ...cached, probed: true });
+  persistAutoSiteIconCache();
 }
 
 export function clearCachedAutoSiteIconSrc(cacheKey?: string) {
@@ -488,21 +685,11 @@ export function clearCachedAutoSiteIconSrc(cacheKey?: string) {
 export function setCachedAutoSiteIconSrc(cacheKey: string, src: string) {
   hydrateAutoSiteIconCache();
 
-  const cached = autoSiteIconCache.get(cacheKey);
-  if (cached === src) {
+  // A high resolution source is the best this host can offer, so the probe is
+  // done. A low resolution one keeps `probed: false` until the caller confirms
+  // the whole ladder already ran, so a later render may still find better.
+  if (!touchAutoSiteIconCacheEntry(cacheKey, { src, probed: isHighResolutionAutoSiteIconSrc(src) })) {
     return;
-  }
-
-  if (cached) {
-    autoSiteIconCache.delete(cacheKey);
-  }
-
-  autoSiteIconCache.set(cacheKey, src);
-
-  while (autoSiteIconCache.size > MAX_AUTO_SITE_ICON_CACHE_SIZE) {
-    const firstKey = autoSiteIconCache.keys().next().value;
-    if (!firstKey) break;
-    autoSiteIconCache.delete(firstKey);
   }
 
   persistAutoSiteIconCache();

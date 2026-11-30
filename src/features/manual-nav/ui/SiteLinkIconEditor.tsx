@@ -68,7 +68,7 @@ function AutoIconCandidateButton({
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
-          className="h-full w-full object-cover"
+          className="h-full w-full object-contain"
           onError={onInvalid}
         />
       </span>
@@ -177,15 +177,19 @@ export function SiteLinkIconEditor({
   }, [siteIconSettings.useThirdPartyIconServices, url]);
 
   useEffect(() => {
-    const setSiteIconSettingsIfChanged = (next: SiteIconSettings) => {
-      setSiteIconSettings((current) => (areSiteIconSettingsEqual(current, next) ? current : next));
+    // Compare against the latest value before scheduling a render: the settings
+    // load resolves from a microtask, and a same-value update would still count
+    // as an update outside the caller's act() scope.
+    const applyIfChanged = (next: SiteIconSettings) => {
+      if (areSiteIconSettingsEqual(getCurrentSiteIconSettings(), next)) return;
+      setSiteIconSettings(next);
     };
 
     void loadSiteIconSettings().then((saved) => {
-      setSiteIconSettingsIfChanged(saved);
+      applyIfChanged(saved);
     });
     return subscribeSiteIconSettings((next) => {
-      setSiteIconSettingsIfChanged(next);
+      applyIfChanged(next);
     });
   }, []);
 

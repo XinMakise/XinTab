@@ -39,6 +39,19 @@ function resolveImage(image: FakeImage, width = 32, height = 32) {
   });
 }
 
+/**
+ * Runs the probe ladder to completion under fake timers. Each pass flushes the
+ * microtask queue, so timeouts registered by the probes started in the previous
+ * pass get a chance to fire and release their concurrency slot.
+ */
+async function drainIconProbes() {
+  for (let pass = 0; pass < 4; pass += 1) {
+    await act(async () => {
+      vi.advanceTimersByTime(5000);
+    });
+  }
+}
+
 function stubChromeFaviconRuntime() {
   vi.stubGlobal("chrome", {
     runtime: {
@@ -82,23 +95,106 @@ describe("SiteIcon", () => {
     });
 
     expect(screen.getByText("G")).toBeInTheDocument();
+
+    await drainIconProbes();
   });
 
-  it("does not show the automatic text placeholder until Chrome favicon fails", () => {
+  it("does not show the automatic text placeholder until Chrome favicon fails", async () => {
+    vi.useFakeTimers();
     stubChromeFaviconRuntime();
 
-    render(<SiteIcon url="https://github.com" title="GitHub" />);
+    render(<SiteIcon url="https://failed.example.com" title="Example" />);
 
-    const icon = screen.getByRole("img", { name: "GitHub 图标" });
+    const icon = screen.getByRole("img", { name: "Example 图标" });
     expect(icon).toHaveAttribute(
       "src",
-      "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fgithub.com%2F&size=256",
+      "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Ffailed.example.com%2F&size=48",
     );
-    expect(screen.queryByText("G")).not.toBeInTheDocument();
+    expect(screen.queryByText("E")).not.toBeInTheDocument();
 
-    fireEvent.error(icon);
+    await act(async () => {
+      fireEvent.error(icon);
+    });
 
-    expect(screen.getByText("G")).toBeInTheDocument();
+    expect(screen.getByText("E")).toBeInTheDocument();
+
+    await drainIconProbes();
+  });
+
+  it("continues to fallback candidates when the direct Chrome favicon stalls", async () => {
+    vi.useFakeTimers();
+    stubChromeFaviconRuntime();
+
+    render(<SiteIcon url="https://stalled.example.com" title="Example" />);
+
+    expect(screen.getByRole("img", { name: "Example 图标" })).toHaveAttribute(
+      "src",
+      "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fstalled.example.com%2F&size=48",
+    );
+
+    await act(async () => {
+      vi.advanceTimersByTime(1199);
+    });
+    expect(screen.getByRole("img", { name: "Example 图标" })).toHaveAttribute(
+      "src",
+      "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fstalled.example.com%2F&size=48",
+    );
+
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+    });
+
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+    });
+
+    expect(loadedImages.some((image) => image.src === "https://stalled.example.com/favicon.svg")).toBe(true);
+
+    await drainIconProbes();
+  });
+
+  it("uses object-contain for explicit image icons", () => {
+    render(
+      <SiteIcon
+        url="https://example.com"
+        title="Example"
+        icon={{ type: "image", url: "https://cdn.example.com/example.svg" }}
+      />,
+    );
+
+    expect(screen.getByRole("img", { name: "Example 图标" })).toHaveClass("object-contain");
+  });
+
+  it("uses object-contain for direct Chrome favicon icons", () => {
+    stubChromeFaviconRuntime();
+
+    render(<SiteIcon url="https://example.com" title="Example" />);
+
+    expect(screen.getByRole("img", { name: "Example 图标" })).toHaveClass("object-contain");
+  });
+
+  it("uses object-contain for resolved fallback icons", async () => {
+    render(<SiteIcon url="https://resolved.example.com" title="Example" />);
+
+    await waitFor(() => expect(loadedImages.length).toBeGreaterThan(0));
+    resolveImage(loadedImages[0]!);
+
+    expect(await screen.findByRole("img", { name: "Example 图标" })).toHaveClass("object-contain");
+  });
+
+  it("shares in-flight source probes for repeated sites", async () => {
+    render(
+      <>
+        <SiteIcon url="https://dedupe.example.com" title="Example 1" />
+        <SiteIcon url="https://dedupe.example.com" title="Example 2" />
+      </>,
+    );
+
+    await waitFor(() => expect(loadedImages.length).toBeGreaterThan(0));
+
+    expect(
+      loadedImages.filter((image) => image.src === "https://dedupe.example.com/favicon.svg"),
+    ).toHaveLength(1);
   });
 
   it("continues to another source when Chrome returns a tiny fallback favicon", async () => {
@@ -108,30 +204,31 @@ describe("SiteIcon", () => {
 
     const chromeIcon = screen.getByRole("img", { name: "Example 图标" });
     Object.defineProperties(chromeIcon, {
-      naturalWidth: { configurable: true, value: 16 },
-      naturalHeight: { configurable: true, value: 16 },
+      naturalWidth: { configurable: true, value: 15 },
+      naturalHeight: { configurable: true, value: 15 },
     });
     fireEvent.load(chromeIcon);
 
-    await waitFor(() => expect(loadedImages.length).toBeGreaterThan(0));
-    for (let attempt = 0; attempt < 4; attempt += 1) {
-      for (const image of [...loadedImages]) {
-        act(() => image.onerror?.());
-      }
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-
-    expect(loadedImages.some((image) => image.src === "https://example.com/apple-touch-icon.png")).toBe(true);
+    // The probe ladder starts its sources in quality order with a small stagger,
+    // so the higher resolution paths are reached shortly after Chrome is rejected.
+    await waitFor(
+      () => expect(loadedImages.some((image) => image.src === "https://example.com/favicon.svg")).toBe(true),
+      { timeout: 3000 },
+    );
+    await waitFor(
+      () => expect(loadedImages.some((image) => image.src === "https://example.com/apple-touch-icon.png")).toBe(true),
+      { timeout: 3000 },
+    );
   });
 
   it("uses Chrome favicon only when the extension favicon endpoint is available", async () => {
     stubChromeFaviconRuntime();
 
-    render(<SiteIcon url="https://github.com" title="GitHub" />);
+    render(<SiteIcon url="https://example.com" title="Example" />);
 
-    expect(screen.getByRole("img", { name: "GitHub 图标" })).toHaveAttribute(
+    expect(screen.getByRole("img", { name: "Example 图标" })).toHaveAttribute(
       "src",
-      "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fgithub.com%2F&size=256",
+      "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fexample.com%2F&size=48",
     );
 
     expect(loadedImages.length).toBeGreaterThanOrEqual(0);
@@ -146,6 +243,27 @@ describe("SiteIcon", () => {
     const icon = await screen.findByRole("img", { name: "GitHub 图标" });
     expect(icon).toHaveAttribute("src", loadedImages[0]!.src);
     expect(screen.queryByText("G")).not.toBeInTheDocument();
+  });
+
+  it("retries another candidate when the resolved icon fails during rendering", async () => {
+    render(<SiteIcon url="https://example.com" title="Example" />);
+
+    await waitFor(() => expect(loadedImages.length).toBeGreaterThan(0));
+    const firstImage = loadedImages[0]!;
+    resolveImage(firstImage);
+
+    const renderedIcon = await screen.findByRole("img", { name: "Example 图标" });
+    expect(renderedIcon).toHaveAttribute("src", firstImage.src);
+    const imageCountBeforeFailure = loadedImages.length;
+    fireEvent.error(renderedIcon);
+
+    await waitFor(() => expect(loadedImages.length).toBeGreaterThan(imageCountBeforeFailure));
+    const retryImage = loadedImages.at(-1)!;
+    resolveImage(retryImage);
+
+    await waitFor(() => {
+      expect(screen.getByRole("img", { name: "Example 图标" })).toHaveAttribute("src", retryImage.src);
+    });
   });
 
   it("prefers higher priority successful sources over cached simple icons", async () => {
@@ -187,6 +305,8 @@ describe("SiteIcon", () => {
 
     expect(screen.getByText("小")).toBeInTheDocument();
     expect(screen.queryByText("小红")).not.toBeInTheDocument();
+
+    await drainIconProbes();
   });
 
   it("skips tiny auto icons in the background without replacing the placeholder", async () => {

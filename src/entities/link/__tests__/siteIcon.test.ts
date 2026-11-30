@@ -6,12 +6,16 @@ import {
   clearCachedAutoSiteIconSrc,
   getAutoSiteIconCacheKey,
   getCachedAutoSiteIconSrc,
+  isAutoSiteIconUpgradeProbed,
   isCacheableAutoSiteIconSrc,
+  isHighResolutionAutoSiteIconSrc,
   isSelectableResolvedAutoSiteIconImage,
   isUsableAutoSiteIconImage,
   getAutoSiteIconSourcePriority,
+  markAutoSiteIconUpgradeProbed,
   normalizeSiteIconSettings,
   registerCuratedSiteIconCandidates,
+  selectAutoSiteIconUpgradeCandidates,
   setCachedAutoSiteIconSrc,
 } from "@/entities/link";
 
@@ -51,25 +55,46 @@ describe("siteIcon", () => {
   it("does not include third-party favicon services by default", () => {
     const candidates = buildAutoSiteIconCandidates("https://example.com/path");
 
+    expect(candidates).toContain("https://example.com/favicon.svg");
     expect(candidates).toContain("https://example.com/apple-touch-icon.png");
+    expect(candidates).toContain("https://example.com/favicon-32x32.png");
     expect(candidates).toContain("https://example.com/favicon.ico");
     expect(candidates.some((candidate) => candidate.includes("google.com/s2"))).toBe(false);
     expect(candidates.some((candidate) => candidate.includes("favicon.im"))).toBe(false);
     expect(candidates.some((candidate) => candidate.includes("cdn.simpleicons.org"))).toBe(false);
   });
 
-  it("tries first-party icon paths before third-party favicon services when they are enabled", () => {
-    const candidates = buildAutoSiteIconCandidates("https://example.com/path", { useThirdPartyIconServices: true });
+  it("offers high resolution origin paths before the low resolution ico", () => {
+    const candidates = buildAutoSiteIconCandidates("https://example.com/path");
 
-    expect(candidates).toContain("https://example.com/apple-touch-icon.png");
-    expect(candidates).toContain("https://example.com/favicon.ico");
-    expect(candidates).toContain("https://www.google.com/s2/favicons?domain_url=https%3A%2F%2Fexample.com&sz=128");
-    expect(candidates).toContain("https://favicon.im/example.com?larger=true&throw-error-on-404=true");
-    expect(candidates.indexOf("https://www.google.com/s2/favicons?domain_url=https%3A%2F%2Fexample.com&sz=128")).toBeLessThan(
+    expect(candidates.indexOf("https://example.com/favicon.svg")).toBeLessThan(
       candidates.indexOf("https://example.com/apple-touch-icon.png"),
     );
     expect(candidates.indexOf("https://example.com/apple-touch-icon.png")).toBeLessThan(
+      candidates.indexOf("https://example.com/android-chrome-192x192.png"),
+    );
+    expect(candidates.indexOf("https://example.com/android-chrome-192x192.png")).toBeLessThan(
+      candidates.indexOf("https://example.com/android-chrome-512x512.png"),
+    );
+    expect(candidates.indexOf("https://example.com/android-chrome-512x512.png")).toBeLessThan(
+      candidates.indexOf("https://example.com/favicon-32x32.png"),
+    );
+    expect(candidates.indexOf("https://example.com/favicon-32x32.png")).toBeLessThan(
       candidates.indexOf("https://example.com/favicon.ico"),
+    );
+  });
+
+  it("tries first-party icon paths before third-party favicon services when they are enabled", () => {
+    const candidates = buildAutoSiteIconCandidates("https://example.com/path", { useThirdPartyIconServices: true });
+
+    expect(candidates).toContain("https://example.com/favicon.svg");
+    expect(candidates).toContain("https://example.com/apple-touch-icon.png");
+    expect(candidates).toContain("https://example.com/favicon-32x32.png");
+    expect(candidates).toContain("https://example.com/favicon.ico");
+    expect(candidates).toContain("https://www.google.com/s2/favicons?domain_url=https%3A%2F%2Fexample.com&sz=128");
+    expect(candidates).toContain("https://favicon.im/example.com?larger=true&throw-error-on-404=true");
+    expect(candidates.indexOf("https://example.com/favicon.svg")).toBeLessThan(
+      candidates.indexOf("https://www.google.com/s2/favicons?domain_url=https%3A%2F%2Fexample.com&sz=128"),
     );
     expect(candidates.indexOf("https://example.com/favicon.ico")).toBeLessThan(
       candidates.indexOf("https://favicon.im/example.com?larger=true&throw-error-on-404=true"),
@@ -82,11 +107,11 @@ describe("siteIcon", () => {
 
     const candidates = buildAutoSiteIconCandidates("https://example.com/path", { useThirdPartyIconServices: true });
     const chromeFavicon =
-      "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fexample.com%2Fpath&size=256";
+      "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fexample.com%2Fpath&size=128";
     const chromeRootFavicon =
-      "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fexample.com&size=256";
+      "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fexample.com&size=128";
     const chromeWwwFavicon =
-      "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fwww.example.com&size=256";
+      "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fwww.example.com&size=128";
 
     expect(candidates).toContain(chromeFavicon);
     expect(candidates).toContain(chromeRootFavicon);
@@ -94,12 +119,25 @@ describe("siteIcon", () => {
     expect(candidates.indexOf(chromeFavicon)).toBeLessThan(
       candidates.indexOf("https://cdn.simpleicons.org/example"),
     );
-    expect(candidates.indexOf("https://example.com/favicon.ico")).toBeLessThan(
-      candidates.indexOf("https://cdn.simpleicons.org/example"),
-    );
     expect(candidates.indexOf(chromeFavicon)).toBeLessThan(
       candidates.indexOf("https://favicon.im/example.com?larger=true&throw-error-on-404=true"),
     );
+  });
+
+  it("requests Chrome favicons at the device-pixel size so retina icons stay sharp", () => {
+    stubChromeFaviconRuntime();
+
+    const defaultCandidates = buildAutoSiteIconCandidates("https://example.com");
+    expect(defaultCandidates.find((candidate) => candidate.includes("/_favicon/"))).toContain("size=128");
+
+    const retinaCandidates = buildAutoSiteIconCandidates("https://example.com", { chromeFaviconSize: 72 });
+    expect(retinaCandidates.find((candidate) => candidate.includes("/_favicon/"))).toContain("size=96");
+
+    const clampedLarge = buildAutoSiteIconCandidates("https://example.com", { chromeFaviconSize: 9999 });
+    expect(clampedLarge.find((candidate) => candidate.includes("/_favicon/"))).toContain("size=256");
+
+    const clampedSmall = buildAutoSiteIconCandidates("https://example.com", { chromeFaviconSize: 1 });
+    expect(clampedSmall.find((candidate) => candidate.includes("/_favicon/"))).toContain("size=32");
   });
 
   it("builds Chrome favicon candidates from a stable page url without query or hash", () => {
@@ -109,29 +147,31 @@ describe("siteIcon", () => {
     const chromeFavicons = candidates.filter((candidate) => candidate.startsWith("chrome-extension://test-extension/_favicon/"));
 
     expect(chromeFavicons[0]).toBe(
-      "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fweb.telegram.org%2Fk%2F&size=256",
+      "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fweb.telegram.org%2Fk%2F&size=128",
     );
     expect(chromeFavicons).toContain(
-      "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fweb.telegram.org&size=256",
+      "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fweb.telegram.org&size=128",
     );
     expect(chromeFavicons).toContain(
-      "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Ftelegram.org&size=256",
+      "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Ftelegram.org&size=128",
     );
     expect(chromeFavicons).toContain(
-      "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fwww.telegram.org&size=256",
+      "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fwww.telegram.org&size=128",
     );
   });
 
   it("includes apex-domain fallback candidates for subdomains", () => {
     const candidates = buildAutoSiteIconCandidates("https://docs.github.com/en", { useThirdPartyIconServices: true });
 
+    expect(candidates).toContain("https://docs.github.com/favicon.svg");
     expect(candidates).toContain("https://docs.github.com/favicon.ico");
+    expect(candidates).toContain("https://github.com/favicon.svg");
     expect(candidates).toContain("https://github.com/favicon.ico");
     expect(candidates).toContain("https://www.google.com/s2/favicons?domain=docs.github.com&sz=128");
     expect(candidates).toContain("https://www.google.com/s2/favicons?domain=github.com&sz=128");
   });
 
-  it("keeps site sources ahead of curated catalog icons when both exist", () => {
+  it("keeps curated catalog icons ahead of guessed site paths", () => {
     registerCuratedSiteIconCandidates([
       {
         url: "https://github.com",
@@ -140,11 +180,9 @@ describe("siteIcon", () => {
     ]);
 
     expect(buildAutoSiteIconCandidates("https://github.com")[0]).toBe(
-      "https://github.com/apple-touch-icon.png",
-    );
-    expect(buildAutoSiteIconCandidates("https://github.com")).toContain(
       "https://xintab-site-catalog.pages.dev/v1/icons/github.svg",
     );
+    expect(buildAutoSiteIconCandidates("https://github.com")).toContain("https://github.com/favicon.svg");
   });
 
   it("does not send private hosts to third-party icon services", () => {
@@ -152,7 +190,8 @@ describe("siteIcon", () => {
       useThirdPartyIconServices: true,
     });
 
-    expect(candidates).toContain("http://192.168.1.1/favicon.ico");
+    expect(candidates).not.toContain("http://192.168.1.1/favicon.ico");
+    expect(candidates.some((candidate) => candidate.startsWith("http://192.168.1.1/"))).toBe(false);
     expect(candidates.some((candidate) => candidate.includes("favicon.im"))).toBe(false);
     expect(candidates.some((candidate) => candidate.includes("google.com/s2"))).toBe(false);
     expect(candidates.some((candidate) => candidate.includes("duckduckgo.com"))).toBe(false);
@@ -184,23 +223,83 @@ describe("siteIcon", () => {
     expect(isCacheableAutoSiteIconSrc("https://cdn.simpleicons.org/github")).toBe(false);
     expect(
       isCacheableAutoSiteIconSrc(
-        "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fgithub.com%2F&size=256",
+        "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fgithub.com%2F&size=128",
       ),
     ).toBe(false);
   });
 
   it("orders icon sources by quality priority", () => {
-    expect(getAutoSiteIconSourcePriority("chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fgithub.com%2F&size=256")).toBe(10);
-    expect(getAutoSiteIconSourcePriority("https://www.google.com/s2/favicons?domain=github.com&sz=256")).toBe(20);
-    expect(getAutoSiteIconSourcePriority("https://icons.duckduckgo.com/ip3/github.com.ico")).toBe(25);
-    expect(getAutoSiteIconSourcePriority("https://github.com/favicon.ico")).toBe(30);
-    expect(getAutoSiteIconSourcePriority("https://xintab-site-catalog.pages.dev/v1/icons/github.svg")).toBe(40);
-    expect(getAutoSiteIconSourcePriority("https://favicon.im/github.com?larger=true&throw-error-on-404=true")).toBe(70);
-    expect(getAutoSiteIconSourcePriority("https://cdn.simpleicons.org/github")).toBe(90);
+    expect(getAutoSiteIconSourcePriority("https://github.com/favicon.svg")).toBeLessThan(
+      getAutoSiteIconSourcePriority("https://github.com/apple-touch-icon.png"),
+    );
+    expect(getAutoSiteIconSourcePriority("https://github.com/apple-touch-icon.png")).toBeLessThan(
+      getAutoSiteIconSourcePriority("https://github.com/android-chrome-192x192.png"),
+    );
+    expect(getAutoSiteIconSourcePriority("https://github.com/android-chrome-192x192.png")).toBeLessThan(
+      getAutoSiteIconSourcePriority("https://github.com/favicon-32x32.png"),
+    );
+    expect(getAutoSiteIconSourcePriority("https://github.com/favicon-32x32.png")).toBeLessThan(
+      getAutoSiteIconSourcePriority(
+        "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fgithub.com%2F&size=128",
+      ),
+    );
+    expect(
+      getAutoSiteIconSourcePriority(
+        "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fgithub.com%2F&size=128",
+      ),
+    ).toBeLessThan(getAutoSiteIconSourcePriority("https://github.com/favicon.ico"));
+    expect(getAutoSiteIconSourcePriority("https://github.com/favicon.ico")).toBeLessThan(
+      getAutoSiteIconSourcePriority("https://www.google.com/s2/favicons?domain=github.com&sz=128"),
+    );
+    expect(getAutoSiteIconSourcePriority("https://www.google.com/s2/favicons?domain=github.com&sz=128")).toBeLessThan(
+      getAutoSiteIconSourcePriority("https://icons.duckduckgo.com/ip3/github.com.ico"),
+    );
+    expect(getAutoSiteIconSourcePriority("https://icons.duckduckgo.com/ip3/github.com.ico")).toBeLessThan(
+      getAutoSiteIconSourcePriority("https://favicon.im/github.com?larger=true&throw-error-on-404=true"),
+    );
+    expect(getAutoSiteIconSourcePriority("https://favicon.im/github.com?larger=true&throw-error-on-404=true")).toBeLessThan(
+      getAutoSiteIconSourcePriority("https://cdn.simpleicons.org/github"),
+    );
+  });
+
+  it("flags vector and touch icon sources as high resolution", () => {
+    expect(isHighResolutionAutoSiteIconSrc("https://github.com/favicon.svg")).toBe(true);
+    expect(isHighResolutionAutoSiteIconSrc("https://github.com/apple-touch-icon.png")).toBe(true);
+    expect(isHighResolutionAutoSiteIconSrc("https://github.com/android-chrome-192x192.png")).toBe(true);
+    expect(isHighResolutionAutoSiteIconSrc("https://github.com/favicon-32x32.png")).toBe(true);
+    expect(isHighResolutionAutoSiteIconSrc("https://github.com/favicon.ico")).toBe(false);
+    expect(isHighResolutionAutoSiteIconSrc("https://cdn.simpleicons.org/github")).toBe(false);
+  });
+
+  it("limits first-party candidates to the current host and registrable domain, best quality first", () => {
+    expect(buildAutoSiteIconCandidates("https://docs.github.com/en")).toEqual([
+      "https://docs.github.com/favicon.svg",
+      "https://github.com/favicon.svg",
+      "https://docs.github.com/apple-touch-icon.png",
+      "https://github.com/apple-touch-icon.png",
+      "https://docs.github.com/android-chrome-192x192.png",
+      "https://github.com/android-chrome-192x192.png",
+      "https://docs.github.com/android-chrome-512x512.png",
+      "https://github.com/android-chrome-512x512.png",
+      "https://docs.github.com/favicon-32x32.png",
+      "https://github.com/favicon-32x32.png",
+      "https://docs.github.com/favicon.ico",
+      "https://github.com/favicon.ico",
+    ]);
+  });
+
+  it("does not generate insecure HTTP first-party image candidates", () => {
+    const candidates = buildAutoSiteIconCandidates("http://example.com/path");
+
+    expect(candidates.some((candidate) => candidate.startsWith("http://"))).toBe(false);
+    expect(candidates.filter((candidate) => candidate.includes("example.com/")).every(
+      (candidate) => candidate.startsWith("https://"),
+    )).toBe(true);
   });
 
   it("treats tiny auto-loaded icons as low quality when better candidates remain", () => {
     expect(isUsableAutoSiteIconImage(15, 15)).toBe(false);
+    expect(isUsableAutoSiteIconImage(16, 16)).toBe(true);
     expect(isUsableAutoSiteIconImage(32, 32)).toBe(true);
   });
 
@@ -210,6 +309,61 @@ describe("siteIcon", () => {
     expect(isSelectableResolvedAutoSiteIconImage(googleCandidate, 16, 16)).toBe(false);
     expect(isSelectableResolvedAutoSiteIconImage(googleCandidate, 64, 64)).toBe(true);
     expect(isSelectableResolvedAutoSiteIconImage("https://github.com/favicon.ico", 16, 16)).toBe(true);
+  });
+
+  describe("selectAutoSiteIconUpgradeCandidates", () => {
+    const candidates = [
+      "https://github.com/favicon.svg",
+      "https://github.com/apple-touch-icon.png",
+      "https://github.com/android-chrome-192x192.png",
+      "https://github.com/favicon.ico",
+      "https://www.google.com/s2/favicons?domain=github.com&sz=128",
+    ];
+
+    it("only returns sources strictly better than the icon already on screen", () => {
+      expect(
+        selectAutoSiteIconUpgradeCandidates(candidates, {
+          currentSrc: "https://github.com/favicon.ico",
+          limit: 5,
+        }),
+      ).toEqual([
+        "https://github.com/favicon.svg",
+        "https://github.com/apple-touch-icon.png",
+        "https://github.com/android-chrome-192x192.png",
+      ]);
+    });
+
+    it("never probes Chrome's own endpoint again", () => {
+      const chromeSrc =
+        "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fgithub.com%2F&size=128";
+
+      expect(
+        selectAutoSiteIconUpgradeCandidates([chromeSrc, "https://github.com/favicon.svg"], {
+          currentSrc: chromeSrc,
+          limit: 5,
+        }),
+      ).toEqual(["https://github.com/favicon.svg"]);
+    });
+
+    it("honours the probe limit and the excluded list", () => {
+      expect(
+        selectAutoSiteIconUpgradeCandidates(candidates, {
+          limit: 2,
+          exclude: ["https://github.com/favicon.svg"],
+        }),
+      ).toEqual([
+        "https://github.com/apple-touch-icon.png",
+        "https://github.com/android-chrome-192x192.png",
+      ]);
+    });
+
+    it("returns nothing when no source can beat the current one", () => {
+      expect(
+        selectAutoSiteIconUpgradeCandidates(candidates, {
+          currentSrc: "https://github.com/favicon.svg",
+        }),
+      ).toEqual([]);
+    });
   });
 
   it("uses normalized hostname as the cache key", () => {
@@ -235,5 +389,37 @@ describe("siteIcon", () => {
       "https://github.com/favicon.ico",
     );
   });
-});
 
+  it("remembers that the upgrade probe already ran for a host", () => {
+    expect(isAutoSiteIconUpgradeProbed("github.com")).toBe(false);
+
+    markAutoSiteIconUpgradeProbed("github.com");
+
+    expect(isAutoSiteIconUpgradeProbed("github.com")).toBe(true);
+    expect(getCachedAutoSiteIconSrc("github.com")).toBeUndefined();
+  });
+
+  it("keeps the resolved source when the probe marker is written", () => {
+    setCachedAutoSiteIconSrc("github.com", "https://github.com/favicon.svg");
+    markAutoSiteIconUpgradeProbed("github.com");
+
+    expect(getCachedAutoSiteIconSrc("github.com")).toBe("https://github.com/favicon.svg");
+    expect(isAutoSiteIconUpgradeProbed("github.com")).toBe(true);
+  });
+
+  it("treats a cached source as already probed", () => {
+    setCachedAutoSiteIconSrc("github.com", "https://github.com/favicon.svg");
+
+    expect(isAutoSiteIconUpgradeProbed("github.com")).toBe(true);
+  });
+
+  it("persists both the source and the probe marker in one entry", () => {
+    setCachedAutoSiteIconSrc("persisted.example", "https://persisted.example/favicon.svg");
+
+    const raw = JSON.parse(localStorage.getItem("xintab:auto-site-icon-cache:v4") ?? "{}");
+    expect(raw["persisted.example"]).toEqual({
+      src: "https://persisted.example/favicon.svg",
+      probed: true,
+    });
+  });
+});

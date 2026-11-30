@@ -3,15 +3,18 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   buildAutoSiteIconCandidates,
   clearCachedAutoSiteIconSrc,
-  getAutoSiteIconSourcePriority,
   getAutoSiteIconCacheKey,
   getCachedAutoSiteIconSrc,
   getCurrentSiteIconSettings,
+  isAutoSiteIconUpgradeProbed,
   isCacheableAutoSiteIconSrc,
   isUsableAutoSiteIconImage,
   loadSiteIconSettings,
+  markAutoSiteIconUpgradeProbed,
+  selectAutoSiteIconUpgradeCandidates,
   setCachedAutoSiteIconSrc,
   subscribeSiteIconSettings,
+  type SiteIconSettings,
 } from "@/entities/link";
 import {
   getSiteIconForeground,
@@ -25,8 +28,20 @@ import { cn } from "@/shared/lib/cn";
 import type { SiteLinkIcon } from "@/shared/types/link";
 
 const DEFAULT_ICON_SIZE = 36;
-const AUTO_ICON_LOAD_TIMEOUT_MS = 2500;
+// A single icon probe is cheap; waiting long on it is not. Anything slower than
+// this is treated as a miss so the next ranked source can start.
+const AUTO_ICON_LOAD_TIMEOUT_MS = 1200;
+const AUTO_ICON_DIRECT_TIMEOUT_MS = 1200;
+// Sources are started in quality order with a small stagger: a fast low quality
+// hit cannot beat a high resolution source that is one request away, and a
+// hanging source cannot block the rest of the ladder.
+const AUTO_ICON_PROBE_STAGGER_MS = 120;
+const AUTO_ICON_UPGRADE_DEADLINE_MS = 2600;
+const AUTO_ICON_FALLBACK_DEADLINE_MS = 3000;
 const AUTO_ICON_TEXT_PLACEHOLDER_DELAY_MS = 240;
+const AUTO_ICON_UPGRADE_PROBE_LIMIT = 3;
+const AUTO_ICON_FALLBACK_PROBE_LIMIT = 8;
+const MAX_CONCURRENT_ICON_PROBES = 6;
 
 function safeHostname(url: string) {
   try {
@@ -72,44 +87,6 @@ function resolveIconSize(style?: React.CSSProperties): number {
   return DEFAULT_ICON_SIZE;
 }
 
-function isThirdPartyIconServiceCandidate(src: string): boolean {
-  try {
-    const parsed = new URL(src);
-    return (
-      (parsed.hostname === "www.google.com" && parsed.pathname === "/s2/favicons")
-      || parsed.hostname === "icons.duckduckgo.com"
-      || parsed.hostname === "favicon.im"
-      || parsed.hostname === "cdn.simpleicons.org"
-    );
-  } catch {
-    return false;
-  }
-}
-
-function buildCandidates(url: string, cacheKey: string, useThirdPartyIconServices: boolean): string[] {
-  const cached = getCachedAutoSiteIconSrc(cacheKey);
-  const candidates = buildAutoSiteIconCandidates(url, { useThirdPartyIconServices });
-  if (!cached || (!useThirdPartyIconServices && isThirdPartyIconServiceCandidate(cached))) return candidates;
-
-  const bestCandidatePriority = Math.min(...candidates.map(getAutoSiteIconSourcePriority));
-  if (getAutoSiteIconSourcePriority(cached) > bestCandidatePriority) {
-    return [...candidates, cached].filter((candidate, index, items) => items.indexOf(candidate) === index);
-  }
-
-  return [cached, ...candidates.filter((c) => c !== cached)];
-}
-
-function getBestAutoIconCandidate(candidates: string[]): string | undefined {
-  return candidates.reduce<string | undefined>((best, candidate) => {
-    if (!best) return candidate;
-
-    const bestPriority = getAutoSiteIconSourcePriority(best);
-    const candidatePriority = getAutoSiteIconSourcePriority(candidate);
-    if (candidatePriority < bestPriority) return candidate;
-    return best;
-  }, undefined);
-}
-
 function isChromeFaviconCandidate(src: string): boolean {
   try {
     const url = new URL(src);
@@ -145,85 +122,229 @@ function recordIconDebug(entry: IconDebugEntry): void {
   }
 }
 
-function preloadAutoIconCandidate(src: string): Promise<string | null> {
-  if (typeof window === "undefined" || typeof window.Image === "undefined") {
-    return Promise.resolve(null);
+/**
+ * Caps how many icon probes run at once. A new tab page can mount dozens of
+ * cards at the same time; without this every card would open its own requests.
+ */
+const iconProbeQueue: Array<() => void> = [];
+let activeIconProbes = 0;
+
+function acquireIconProbeSlot(): Promise<void> {
+  if (activeIconProbes < MAX_CONCURRENT_ICON_PROBES) {
+    activeIconProbes += 1;
+    return Promise.resolve();
   }
-  const label = isDevRuntime ? getSourceLabel(src) : "";
-  const startTime = isDevRuntime ? performance.now() : 0;
 
-  return new Promise((resolve) => {
-    const image = new window.Image();
-    let settled = false;
-    const timeoutId = window.setTimeout(() => {
-      finish(null, "timeout");
-    }, AUTO_ICON_LOAD_TIMEOUT_MS);
-
-    const finish = (value: string | null, result?: string) => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(timeoutId);
-      image.onload = null;
-      image.onerror = null;
-      recordIconDebug({
-        label,
-        result: result ?? (value ? "ok" : "fail"),
-        ms: isDevRuntime ? Math.round(performance.now() - startTime) : 0,
-        w: image.naturalWidth ?? 0,
-        h: image.naturalHeight ?? 0,
-        url: src,
-      });
-      resolve(value);
-    };
-
-    image.decoding = "async";
-    image.referrerPolicy = "no-referrer";
-    image.onload = () => {
-      if (!isUsableAutoSiteIconImage(image.naturalWidth, image.naturalHeight, src)) {
-        finish(null);
-        return;
-      }
-
-      void (image.decode?.() ?? Promise.resolve())
-        .catch(() => undefined)
-        .then(() => finish(src));
-    };
-    image.onerror = () => finish(null);
-    image.src = src;
+  return new Promise<void>((resolve) => {
+    iconProbeQueue.push(() => {
+      activeIconProbes += 1;
+      resolve();
+    });
   });
 }
 
-async function resolveAutoIconCandidate(candidates: string[]): Promise<string | null> {
-  const tiers = [...new Set(candidates.map(getAutoSiteIconSourcePriority))].sort((a, b) => a - b);
+function releaseIconProbeSlot() {
+  activeIconProbes = Math.max(0, activeIconProbes - 1);
+  const next = iconProbeQueue.shift();
+  if (next) next();
+}
 
-  for (const tier of tiers) {
-    const tierCandidates = candidates.filter((candidate) => getAutoSiteIconSourcePriority(candidate) === tier);
-    const resolved = await new Promise<string | null>((resolve) => {
-      let pending = tierCandidates.length;
-      if (pending === 0) {
-        resolve(null);
-        return;
-      }
+type AutoIconInflight = {
+  promise: Promise<string | null>;
+  cancel: () => void;
+  consumers: number;
+  settled: boolean;
+};
 
-      for (const candidate of tierCandidates) {
-        void preloadAutoIconCandidate(candidate).then((src) => {
-          if (src) {
-            resolve(src);
+const autoIconInflight = new Map<string, AutoIconInflight>();
+
+function settleAutoIconInflight(src: string) {
+  const inflight = autoIconInflight.get(src);
+  if (!inflight) return;
+  inflight.settled = true;
+  if (inflight.consumers === 0) autoIconInflight.delete(src);
+}
+
+function preloadAutoIconCandidate(src: string): {
+  promise: Promise<string | null>;
+  release: (cancelIfUnused?: boolean) => void;
+} {
+  if (typeof window === "undefined" || typeof window.Image === "undefined") {
+    return { promise: Promise.resolve(null), release: () => undefined };
+  }
+
+  const makeRelease = (key: string) => {
+    let released = false;
+    return (cancelIfUnused = false) => {
+      if (released) return;
+      released = true;
+      const current = autoIconInflight.get(key);
+      if (!current) return;
+      current.consumers = Math.max(0, current.consumers - 1);
+      if (cancelIfUnused && !current.settled && current.consumers === 0) current.cancel();
+      if (current.settled && current.consumers === 0) autoIconInflight.delete(key);
+    };
+  };
+
+  const existing = autoIconInflight.get(src);
+  if (existing) {
+    existing.consumers += 1;
+    return { promise: existing.promise, release: makeRelease(src) };
+  }
+
+  const label = isDevRuntime ? getSourceLabel(src) : "";
+  const startTime = isDevRuntime ? performance.now() : 0;
+
+  let settled = false;
+  let cancelled = false;
+  let finishLoad: (value: string | null, result?: string) => void = () => undefined;
+
+  const settle = (value: string | null, result: string, width: number, height: number) => {
+    if (settled) return;
+    settled = true;
+    settleAutoIconInflight(src);
+    recordIconDebug({
+      label,
+      result,
+      ms: isDevRuntime ? Math.round(performance.now() - startTime) : 0,
+      w: width,
+      h: height,
+      url: src,
+    });
+  };
+
+  // Replaced with an image-aware version once the probe actually starts. The
+  // queue wait is cancellable too, otherwise a card that scrolled away would
+  // still fetch its icon later.
+  let cancel = () => {
+    cancelled = true;
+    settle(null, "cancelled", 0, 0);
+  };
+
+  const promise = (async () => {
+    await acquireIconProbeSlot();
+    try {
+      if (cancelled || settled) return null;
+
+      return await new Promise<string | null>((resolve) => {
+        const image = new window.Image();
+        const timeoutId = window.setTimeout(() => finishLoad(null, "timeout"), AUTO_ICON_LOAD_TIMEOUT_MS);
+
+        finishLoad = (value, result) => {
+          if (settled) return;
+          window.clearTimeout(timeoutId);
+          image.onload = null;
+          image.onerror = null;
+          const width = image.naturalWidth ?? 0;
+          const height = image.naturalHeight ?? 0;
+          settle(value, result ?? (value ? "ok" : "fail"), width, height);
+          resolve(value);
+        };
+
+        cancel = () => {
+          cancelled = true;
+          if (settled) return;
+          image.src = "data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=";
+          finishLoad(null, "cancelled");
+        };
+
+        image.decoding = "async";
+        image.referrerPolicy = "no-referrer";
+        image.onload = () => {
+          if (!isUsableAutoSiteIconImage(image.naturalWidth, image.naturalHeight, src)) {
+            finishLoad(null);
             return;
           }
 
-          pending -= 1;
-          if (pending === 0) {
-            resolve(null);
-          }
-        });
-      }
-    });
+          finishLoad(src);
+        };
+        image.onerror = () => finishLoad(null);
+        image.src = src;
+      });
+    } finally {
+      releaseIconProbeSlot();
+    }
+  })();
 
-    if (resolved) return resolved;
+  autoIconInflight.set(src, {
+    promise,
+    cancel: () => cancel(),
+    consumers: 1,
+    settled: false,
+  });
+
+  return { promise, release: makeRelease(src) };
+}
+
+type ProbeOutcome = {
+  src: string | null;
+  /** False when the deadline stopped the ladder before every source settled. */
+  completed: boolean;
+};
+
+/**
+ * Starts every candidate in the given order, one per `staggerMs`, and resolves
+ * with the first success. Cheaper than waiting for each source to time out and
+ * still quality-biased because the ordering is by icon quality, not by speed.
+ */
+function probeAutoIconCandidates(
+  candidates: string[],
+  options: { staggerMs: number; deadlineMs: number },
+): { promise: Promise<ProbeOutcome>; cancel: () => void } {
+  const handles = new Map<string, ReturnType<typeof preloadAutoIconCandidate>>();
+  const timers = new Set<number>();
+  let settled = false;
+  let pending = candidates.length;
+  let resolveOutcome: (outcome: ProbeOutcome) => void = () => undefined;
+
+  const promise = new Promise<ProbeOutcome>((resolve) => {
+    resolveOutcome = resolve;
+  });
+
+  const finish = (src: string | null, completed: boolean) => {
+    if (settled) return;
+    settled = true;
+    timers.forEach((id) => window.clearTimeout(id));
+    timers.clear();
+    handles.forEach((handle) => handle.release(true));
+    handles.clear();
+    resolveOutcome({ src, completed });
+  };
+
+  if (candidates.length === 0) {
+    finish(null, true);
+    return { promise, cancel: () => finish(null, false) };
   }
 
-  return null;
+  timers.add(window.setTimeout(() => finish(null, false), options.deadlineMs));
+
+  candidates.forEach((candidate, index) => {
+    const startId = window.setTimeout(() => {
+      timers.delete(startId);
+      if (settled) return;
+
+      const handle = preloadAutoIconCandidate(candidate);
+      handles.set(candidate, handle);
+
+      void handle.promise.then((src) => {
+        if (settled) return;
+        handles.delete(candidate);
+        handle.release();
+
+        if (src) {
+          finish(src, true);
+          return;
+        }
+
+        pending -= 1;
+        if (pending === 0) finish(null, true);
+      });
+    }, index * options.staggerMs);
+
+    timers.add(startId);
+  });
+
+  return { promise, cancel: () => finish(null, false) };
 }
 
 export const SiteIcon = React.memo(function SiteIcon({
@@ -244,43 +365,62 @@ export const SiteIcon = React.memo(function SiteIcon({
   const normalizedIcon = useMemo(() => normalizeSiteLinkIcon(icon), [icon]);
   const iconKey = useMemo(() => getSiteIconKey(normalizedIcon), [normalizedIcon]);
   const cacheKey = useMemo(() => getAutoSiteIconCacheKey(url), [url]);
+
+  // Chrome's `_favicon` endpoint scales whatever bitmap it cached into the
+  // requested size, so ask for the device-pixel size of this icon box.
+  const chromeFaviconSize = useMemo(() => {
+    const devicePixelRatio =
+      typeof window !== "undefined" && window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
+    return Math.min(256, Math.max(32, Math.ceil(iconSize * devicePixelRatio)));
+  }, [iconSize]);
+
   const [siteIconSettings, setSiteIconSettings] = useState(() => getCurrentSiteIconSettings());
 
   useEffect(() => {
-    void loadSiteIconSettings().then((saved) => {
-      setSiteIconSettings(saved);
-    });
-    return subscribeSiteIconSettings((next) => {
+    // The settings load resolves from a microtask; skip same-value updates so a
+    // no-op never schedules a render outside the caller's act() scope.
+    const applyIfChanged = (next: SiteIconSettings) => {
+      if (next === getCurrentSiteIconSettings()) return;
       setSiteIconSettings(next);
-    });
+    };
+
+    void loadSiteIconSettings().then(applyIfChanged);
+    return subscribeSiteIconSettings(applyIfChanged);
   }, []);
 
   const candidates = useMemo(
-    () => buildCandidates(url, cacheKey, siteIconSettings.useThirdPartyIconServices),
-    [url, cacheKey, siteIconSettings.useThirdPartyIconServices],
+    () =>
+      buildAutoSiteIconCandidates(url, {
+        useThirdPartyIconServices: siteIconSettings.useThirdPartyIconServices,
+        chromeFaviconSize,
+      }),
+    [url, siteIconSettings.useThirdPartyIconServices, chromeFaviconSize],
   );
-  const bestAutoIconCandidate = useMemo(() => getBestAutoIconCandidate(candidates), [candidates]);
-  const directAutoIconSrc = useMemo(
-    () => candidates.find(isChromeFaviconCandidate),
-    [candidates],
-  );
+
+  const chromeQuickSrc = useMemo(() => candidates.find(isChromeFaviconCandidate), [candidates]);
+
   const [resolvedAutoIconSrc, setResolvedAutoIconSrc] = useState<string | undefined>();
+  const [failedAutoIconSrcs, setFailedAutoIconSrcs] = useState<string[]>([]);
+  const [quickFailed, setQuickFailed] = useState(false);
+  const [quickLoaded, setQuickLoaded] = useState(false);
   const [imageIconFailed, setImageIconFailed] = useState(false);
-  const [directAutoIconFailed, setDirectAutoIconFailed] = useState(false);
   const [showAutoTextPlaceholder, setShowAutoTextPlaceholder] = useState(false);
+
   const shouldResolveAutoIcon = !normalizedIcon || (normalizedIcon.type === "image" && imageIconFailed);
-  const shouldRenderDirectAutoIcon =
-    shouldResolveAutoIcon
-    && !!directAutoIconSrc
-    && !directAutoIconFailed
-    && bestAutoIconCandidate === directAutoIconSrc;
 
   useEffect(() => {
     setResolvedAutoIconSrc(undefined);
+    setFailedAutoIconSrcs((current) => (current.length === 0 ? current : []));
+    setQuickFailed(false);
+    setQuickLoaded(false);
     setImageIconFailed(false);
-    setDirectAutoIconFailed(false);
     setShowAutoTextPlaceholder(false);
-  }, [iconKey, url, cacheKey]);
+  }, [cacheKey, chromeQuickSrc, iconKey, url]);
+
+  const effectiveResolvedAutoIconSrc =
+    resolvedAutoIconSrc && !failedAutoIconSrcs.includes(resolvedAutoIconSrc)
+      ? resolvedAutoIconSrc
+      : undefined;
 
   useEffect(() => {
     if (!shouldResolveAutoIcon) {
@@ -289,62 +429,93 @@ export const SiteIcon = React.memo(function SiteIcon({
       return;
     }
 
-    if (shouldRenderDirectAutoIcon) {
-      setResolvedAutoIconSrc(undefined);
+    const showQuick = !!chromeQuickSrc && !quickFailed;
+    const cached = getCachedAutoSiteIconSrc(cacheKey);
+    const usableCached = cached && !failedAutoIconSrcs.includes(cached) ? cached : undefined;
+    const surface = usableCached ?? (showQuick ? chromeQuickSrc : undefined);
+
+    if (usableCached) setResolvedAutoIconSrc(usableCached);
+
+    // Nothing better can be found for this host: skip the extra requests until
+    // the cached source stops loading.
+    if (surface && isAutoSiteIconUpgradeProbed(cacheKey)) {
       setShowAutoTextPlaceholder(false);
       return;
     }
 
-    let cancelled = false;
-    const fallbackCandidates = candidates;
-    const placeholderTimeoutId =
-      fallbackCandidates.length > 0 && !shouldRenderDirectAutoIcon
-        ? window.setTimeout(() => {
-          if (!cancelled) setShowAutoTextPlaceholder(true);
-        }, AUTO_ICON_TEXT_PLACEHOLDER_DELAY_MS)
-        : undefined;
+    const targets = selectAutoSiteIconUpgradeCandidates(candidates, {
+      limit: surface ? AUTO_ICON_UPGRADE_PROBE_LIMIT : AUTO_ICON_FALLBACK_PROBE_LIMIT,
+      currentSrc: surface,
+      exclude: failedAutoIconSrcs,
+    });
 
-    setResolvedAutoIconSrc(undefined);
-    setShowAutoTextPlaceholder(
-      directAutoIconFailed || (!shouldRenderDirectAutoIcon && fallbackCandidates.length === 0),
-    );
+    if (targets.length === 0) {
+      setShowAutoTextPlaceholder(!surface);
+      return;
+    }
+
+    let cancelled = false;
+    const placeholderTimeoutId = surface
+      ? undefined
+      : window.setTimeout(() => {
+        if (!cancelled) setShowAutoTextPlaceholder(true);
+      }, AUTO_ICON_TEXT_PLACEHOLDER_DELAY_MS);
+
+    const probe = probeAutoIconCandidates(targets, {
+      staggerMs: AUTO_ICON_PROBE_STAGGER_MS,
+      deadlineMs: surface ? AUTO_ICON_UPGRADE_DEADLINE_MS : AUTO_ICON_FALLBACK_DEADLINE_MS,
+    });
 
     void (async () => {
-      const resolvedSrc = await resolveAutoIconCandidate(fallbackCandidates);
+      const outcome = await probe.promise;
       if (cancelled) return;
 
-      if (resolvedSrc) {
-        if (isCacheableAutoSiteIconSrc(resolvedSrc)) {
-          setCachedAutoSiteIconSrc(cacheKey, resolvedSrc);
+      if (placeholderTimeoutId !== undefined) window.clearTimeout(placeholderTimeoutId);
+
+      if (outcome.src) {
+        if (isCacheableAutoSiteIconSrc(outcome.src)) {
+          setCachedAutoSiteIconSrc(cacheKey, outcome.src);
         }
-        if (placeholderTimeoutId !== undefined) window.clearTimeout(placeholderTimeoutId);
+        markAutoSiteIconUpgradeProbed(cacheKey);
         setShowAutoTextPlaceholder(false);
-        setResolvedAutoIconSrc(resolvedSrc);
+        setResolvedAutoIconSrc(outcome.src);
         return;
       }
 
-      for (const candidate of fallbackCandidates) {
-        if (candidate === getCachedAutoSiteIconSrc(cacheKey)) {
-          clearCachedAutoSiteIconSrc(cacheKey);
-          break;
-        }
-      }
-
-      if (!cancelled) setShowAutoTextPlaceholder(true);
+      // Only remember the miss when the ladder actually finished. A deadline
+      // hit usually means a slow network, so retry on the next render.
+      if (outcome.completed) markAutoSiteIconUpgradeProbed(cacheKey);
+      setShowAutoTextPlaceholder(!surface);
     })();
 
     return () => {
       cancelled = true;
+      probe.cancel();
       if (placeholderTimeoutId !== undefined) window.clearTimeout(placeholderTimeoutId);
     };
   }, [
     cacheKey,
     candidates,
-    directAutoIconFailed,
-    directAutoIconSrc,
-    shouldRenderDirectAutoIcon,
+    chromeQuickSrc,
+    failedAutoIconSrcs,
+    quickFailed,
     shouldResolveAutoIcon,
   ]);
+
+  useEffect(() => {
+    if (!chromeQuickSrc || quickFailed || quickLoaded) return;
+
+    const timeoutId = window.setTimeout(() => setQuickFailed(true), AUTO_ICON_DIRECT_TIMEOUT_MS);
+    return () => window.clearTimeout(timeoutId);
+  }, [chromeQuickSrc, quickFailed, quickLoaded]);
+
+  const markAutoIconSourceFailed = (src: string) => {
+    if (src === getCachedAutoSiteIconSrc(cacheKey)) {
+      clearCachedAutoSiteIconSrc(cacheKey);
+    }
+    setFailedAutoIconSrcs((previous) => (previous.includes(src) ? previous : [...previous, src]));
+    setResolvedAutoIconSrc(undefined);
+  };
 
   if (normalizedIcon?.type === "image" && !imageIconFailed) {
     return (
@@ -354,7 +525,7 @@ export const SiteIcon = React.memo(function SiteIcon({
         loading="eager"
         decoding="async"
         referrerPolicy="no-referrer"
-        className={cn("h-9 w-9 rounded-md border bg-card object-cover", className)}
+        className={cn("h-9 w-9 rounded-md border bg-card object-contain", className)}
         style={style}
         onError={() => setImageIconFailed(true)}
       />
@@ -413,49 +584,46 @@ export const SiteIcon = React.memo(function SiteIcon({
     );
   }
 
-  if (resolvedAutoIconSrc) {
+  if (effectiveResolvedAutoIconSrc) {
     return (
       <img
-        src={resolvedAutoIconSrc}
+        src={effectiveResolvedAutoIconSrc}
         alt={title ? `${title} 图标` : `${host} 图标`}
         loading="eager"
         decoding="async"
         referrerPolicy="no-referrer"
-        className={cn("h-9 w-9 rounded-md border bg-card object-cover", className)}
+        className={cn("h-9 w-9 rounded-md border bg-card object-contain", className)}
         style={style}
-        onError={() => {
-          if (resolvedAutoIconSrc === getCachedAutoSiteIconSrc(cacheKey)) {
-            clearCachedAutoSiteIconSrc(cacheKey);
-          }
-          setResolvedAutoIconSrc(undefined);
-        }}
+        onError={() => markAutoIconSourceFailed(effectiveResolvedAutoIconSrc)}
       />
     );
   }
 
-  if (shouldRenderDirectAutoIcon) {
+  if (chromeQuickSrc && !quickFailed) {
     return (
       <img
-        src={directAutoIconSrc}
+        src={chromeQuickSrc}
         alt={title ? `${title} 图标` : `${host} 图标`}
         loading="eager"
         decoding="async"
         referrerPolicy="no-referrer"
-        className={cn("h-9 w-9 rounded-md border bg-card object-cover", className)}
+        className={cn("h-9 w-9 rounded-md border bg-card object-contain", className)}
         style={style}
         onLoad={(event) => {
           const image = event.currentTarget;
-          if (!isUsableAutoSiteIconImage(image.naturalWidth, image.naturalHeight, directAutoIconSrc)) {
-            setDirectAutoIconFailed(true);
+          if (!isUsableAutoSiteIconImage(image.naturalWidth, image.naturalHeight, chromeQuickSrc)) {
+            setQuickFailed(true);
             setShowAutoTextPlaceholder(false);
+            return;
           }
+
+          setQuickLoaded(true);
         }}
         onError={() => {
-          if (directAutoIconSrc === getCachedAutoSiteIconSrc(cacheKey)) {
-            clearCachedAutoSiteIconSrc(cacheKey);
-          }
-          setDirectAutoIconFailed(true);
+          setQuickLoaded(true);
+          setQuickFailed(true);
           setShowAutoTextPlaceholder(true);
+          markAutoIconSourceFailed(chromeQuickSrc);
         }}
       />
     );
