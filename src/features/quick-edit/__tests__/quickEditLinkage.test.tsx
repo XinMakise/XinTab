@@ -177,7 +177,7 @@ describe("quick edit linkage", () => {
 
     await waitFor(() => {
       expect(screen.getByText("我的导航")).toBeInTheDocument();
-    });
+    }, { timeout: 3000 });
     expect(screen.queryByText("Docs")).not.toBeInTheDocument();
 
     act(() => {

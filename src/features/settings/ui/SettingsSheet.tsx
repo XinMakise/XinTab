@@ -11,7 +11,6 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/shared/ui/primitives/sheet";
-import { QuickEditDialog } from "@/features/quick-edit/ui/QuickEditDialog";
 
 import type { SettingsSheetModel } from "../model/types";
 import { LayoutSettingsPanel } from "./LayoutSettingsPanel";
@@ -35,6 +34,11 @@ const BookmarksManagePanel = lazy(() =>
 const DataManagePanel = lazy(() =>
   import("@/features/backup/ui/DataManagePanel").then(({ DataManagePanel: panel }) => ({
     default: panel,
+  })),
+);
+const QuickEditDialog = lazy(() =>
+  import("@/features/quick-edit/ui/QuickEditDialog").then(({ QuickEditDialog: dialog }) => ({
+    default: dialog,
   })),
 );
 
@@ -78,17 +82,21 @@ export function SettingsSheet({
                 <PenLine className="h-4 w-4 mr-2" />
                 快速编辑
               </Button>
-              <QuickEditDialog
-                open={quickEditOpen}
-                onOpenChange={setQuickEditOpen}
-                categories={manualModel.categoryManagement.categories}
-                onAddLink={manualModel.categoryManagement.onAddLink}
-                onRemoveLink={manualModel.categoryManagement.onRemoveLink}
-                onUpdateLinkTitle={manualModel.categoryManagement.onUpdateLinkTitle}
-                onMoveLink={manualModel.categoryManagement.onMoveLink}
-                onCreateCategory={manualModel.categoryManagement.onCreateCategory}
-                onDeleteCategory={manualModel.categoryManagement.onDeleteCategory}
-              />
+              {quickEditOpen ? (
+                <Suspense fallback={null}>
+                  <QuickEditDialog
+                    open={quickEditOpen}
+                    onOpenChange={setQuickEditOpen}
+                    categories={manualModel.categoryManagement.categories}
+                    onAddLink={manualModel.categoryManagement.onAddLink}
+                    onRemoveLink={manualModel.categoryManagement.onRemoveLink}
+                    onUpdateLinkTitle={manualModel.categoryManagement.onUpdateLinkTitle}
+                    onMoveLink={manualModel.categoryManagement.onMoveLink}
+                    onCreateCategory={manualModel.categoryManagement.onCreateCategory}
+                    onDeleteCategory={manualModel.categoryManagement.onDeleteCategory}
+                  />
+                </Suspense>
+              ) : null}
             </>
           ) : null}
 

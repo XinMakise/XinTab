@@ -348,6 +348,8 @@ describe("SettingsSheet", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "打开设置" }));
+    expect(screen.queryByText("快速编辑对话框")).not.toBeInTheDocument();
+
     fireEvent.click(await screen.findByRole("button", { name: "快速编辑" }));
 
     expect(await screen.findByText("快速编辑对话框")).toBeInTheDocument();
