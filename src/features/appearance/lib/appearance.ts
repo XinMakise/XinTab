@@ -102,7 +102,16 @@ export function hydrateAppearance(): Promise<AppearanceRuntimeSnapshot> {
   appearanceHydrationPromise = (async () => {
     const settings = await loadAppearance();
     const bgKey = settings.backgroundImageKey ?? null;
-    const backgroundImageDataUrl = bgKey ? await getBackgroundImageDataUrl(bgKey) : null;
+    let backgroundImageDataUrl: string | null = null;
+    if (bgKey) {
+      try {
+        backgroundImageDataUrl = await getBackgroundImageDataUrl(bgKey);
+      } catch (error) {
+        // A missing/unavailable IndexedDB should not block the rest of the
+        // appearance settings from hydrating.
+        console.warn("Failed to load appearance background image", error);
+      }
+    }
     if (revisionAtStart !== appearanceRevision) {
       appearanceHydrated = true;
       return {
@@ -148,11 +157,9 @@ export async function persistAppearance(
   opts?: { backgroundImageDataUrl?: string | null },
 ): Promise<void> {
   if (!appearanceHydrated) {
-    try {
-      await hydrateAppearance();
-    } catch {
-      // 允许使用默认外观继续保存，和应用入口的降级行为保持一致。
-    }
+    // Never save defaults over existing user settings when the initial read
+    // failed; callers surface the error and the app can retry.
+    await hydrateAppearance();
   }
 
   const hasBackgroundUpdate = Object.prototype.hasOwnProperty.call(opts ?? {}, "backgroundImageDataUrl");

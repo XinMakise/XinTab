@@ -15,6 +15,8 @@ const setBackgroundImageDataUrlMock = vi.fn();
 const removeBackgroundImageMock = vi.fn();
 const markAppearancePersistedMock = vi.fn();
 const getCurrentBackgroundImageDataUrlMock = vi.fn();
+const getCurrentAppearanceMock = vi.fn();
+const getCurrentSearchSettingsMock = vi.fn();
 const markSearchSettingsPersistedMock = vi.fn();
 
 vi.mock("@/shared/browser/storage", () => ({
@@ -77,6 +79,7 @@ vi.mock("@/features/appearance", () => {
     saveAppearance: (...args: Parameters<typeof saveAppearanceMock>) => saveAppearanceMock(...args),
     setCurrentAppearance: (...args: Parameters<typeof setCurrentAppearanceMock>) => setCurrentAppearanceMock(...args),
     markAppearancePersisted: (...args: Parameters<typeof markAppearancePersistedMock>) => markAppearancePersistedMock(...args),
+    getCurrentAppearance: (...args: Parameters<typeof getCurrentAppearanceMock>) => getCurrentAppearanceMock(...args),
     getCurrentBackgroundImageDataUrl: (...args: Parameters<typeof getCurrentBackgroundImageDataUrlMock>) => getCurrentBackgroundImageDataUrlMock(...args),
   };
 });
@@ -95,12 +98,14 @@ vi.mock("@/features/search", async () => {
   const actual = await vi.importActual<typeof import("@/features/search")>("@/features/search");
   return {
     ...actual,
+    getCurrentSearchSettings: (...args: Parameters<typeof getCurrentSearchSettingsMock>) =>
+      getCurrentSearchSettingsMock(...args),
     markSearchSettingsPersisted: (...args: Parameters<typeof markSearchSettingsPersistedMock>) =>
       markSearchSettingsPersistedMock(...args),
   };
 });
 
-import { executeImport, parseImportFile } from "@/features/backup/lib/exportImport";
+import { executeImport, exportData, parseImportFile } from "@/features/backup/lib/exportImport";
 
 describe("parseImportFile", () => {
   it("rejects import files larger than 5MB", () => {
@@ -138,6 +143,16 @@ describe("parseImportFile", () => {
     expect(Object.hasOwn(link, "constructor")).toBe(false);
   });
 
+  it("rejects an import without any category", () => {
+    const raw = JSON.stringify({
+      version: 1,
+      exportedAt: "2026-03-30T00:00:00.000Z",
+      categories: [],
+    });
+
+    expect(() => parseImportFile(raw)).toThrow("导入文件至少需要一个分类");
+  });
+
   it("rejects imported links with non-http protocols", () => {
     const raw = JSON.stringify({
       version: 1,
@@ -158,7 +173,7 @@ describe("parseImportFile", () => {
     const raw = JSON.stringify({
       version: 1,
       exportedAt: "2026-03-30T00:00:00.000Z",
-      categories: [],
+      categories: [{ id: "cat-1", name: "常用", links: [] }],
       backgroundImage: "data:text/html;base64,PHNjcmlwdD4=",
     });
 
@@ -194,7 +209,7 @@ describe("parseImportFile", () => {
     const raw = JSON.stringify({
       version: 1,
       exportedAt: "2026-03-30T00:00:00.000Z",
-      categories: [],
+      categories: [{ id: "cat-1", name: "常用", links: [] }],
       searchSettings: null,
     });
 
@@ -208,7 +223,7 @@ describe("parseImportFile", () => {
     const raw = JSON.stringify({
       version: 1,
       exportedAt: "2026-03-30T00:00:00.000Z",
-      categories: [],
+      categories: [{ id: "cat-1", name: "常用", links: [] }],
       searchSettings: "yes-please",
     });
 
@@ -218,7 +233,7 @@ describe("parseImportFile", () => {
   it("normalizes malformed optional search settings", () => {
     const raw = JSON.stringify({
       version: 1,
-      categories: [],
+      categories: [{ id: "cat-1", name: "常用", links: [] }],
       searchSettings: {
         activeEngineId: "missing",
         customEngines: [
@@ -235,6 +250,56 @@ describe("parseImportFile", () => {
       customEngines: [],
       showSearchBar: true,
     }));
+  });
+});
+
+describe("exportData", () => {
+  it("exports runtime settings even when persistence is still queued", async () => {
+    const appearance = {
+      mode: "preset" as const,
+      themeMode: "dark" as const,
+      presetGroupId: "default" as const,
+      custom: { backgroundHex: "#000000", foregroundHex: "#ffffff", primaryHex: "#111111" },
+      radiusRem: 1,
+      fontScale: 1,
+      uiScaleMode: "auto" as const,
+      layoutDensity: "standard" as const,
+      font: "dm_sans" as const,
+      cardOpacity: 1,
+      categoryButtonOpacity: 1,
+      cardMaterial: "transparent" as const,
+      categoryContainerEnabled: true,
+      leftCategoryWidthPx: 120,
+      topNavOpacity: 0.8,
+      topNavMaterial: "blur" as const,
+      searchBarOpacity: 0.8,
+      searchBarMaterial: "blur" as const,
+      backgroundImageKey: null,
+    };
+    const searchSettings = {
+      activeEngineId: "google",
+      customEngines: [],
+      showSearchBar: true,
+      showSearchSuggestions: false,
+      suggestionsOpacity: 92,
+      suggestionsMaterial: "transparent" as const,
+    };
+    getCurrentAppearanceMock.mockReturnValue(appearance);
+    getCurrentSearchSettingsMock.mockReturnValue(searchSettings);
+    storageGetMock.mockResolvedValueOnce(null);
+
+    const data = await exportData(
+      {
+        categories: [{ id: "cat-1", name: "常用", links: [] }],
+        ui: { categoryLayout: "top" },
+      },
+      true,
+      false,
+    );
+
+    expect(data.appearance).toEqual(appearance);
+    expect(data.searchSettings).toEqual(searchSettings);
+    expect(storageGetMock).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -387,6 +452,62 @@ describe("executeImport", () => {
     expect(nextState.categories[0]?.links[0]?.id).toBe("link-1");
   });
 
+  it("deduplicates equivalent URLs with different ids during merge", async () => {
+    const currentState = {
+      categories: [
+        { id: "cat-1", name: "常用", links: [{ id: "link-1", title: "GitHub", url: "https://github.com" }] },
+      ],
+      ui: { categoryLayout: "top" as const },
+    };
+    const importData = {
+      version: 1 as const,
+      exportedAt: "2026-03-30T00:00:00.000Z",
+      categories: [
+        {
+          id: "cat-1",
+          name: "常用",
+          links: [
+            { id: "link-other-device", title: "GitHub", url: "https://www.github.com/" },
+            { id: "link-vite", title: "Vite", url: "https://vite.dev" },
+          ],
+        },
+      ],
+    };
+
+    const { state, skippedLinkCount } = await executeImport(importData, "merge", currentState);
+
+    expect(skippedLinkCount).toBe(1);
+    expect(state.categories[0]?.links.map((link) => link.id)).toEqual(["link-1", "link-vite"]);
+  });
+
+  it("allows the same URL in different categories during merge", async () => {
+    const currentState = {
+      categories: [
+        { id: "cat-1", name: "常用", links: [{ id: "link-1", title: "GitHub", url: "https://github.com" }] },
+      ],
+      ui: { categoryLayout: "top" as const },
+    };
+    const importData = {
+      version: 1 as const,
+      exportedAt: "2026-03-30T00:00:00.000Z",
+      categories: [
+        {
+          id: "cat-2",
+          name: "开发",
+          links: [{ id: "link-2", title: "GitHub Dev", url: "https://github.com/" }],
+        },
+      ],
+    };
+
+    const { state, skippedLinkCount } = await executeImport(importData, "merge", currentState);
+
+    expect(skippedLinkCount).toBe(0);
+    expect(state.categories.map((category) => category.links.map((link) => link.id))).toEqual([
+      ["link-1"],
+      ["link-2"],
+    ]);
+  });
+
   it("reports skipped duplicate links in merge mode", async () => {
     const currentState = {
       categories: [
@@ -471,13 +592,13 @@ describe("executeImport", () => {
   it("deep-merges partial appearance settings and applies an imported background immediately", async () => {
     const backgroundImage = "data:image/png;base64,aGVsbG8=";
     const currentState = {
-      categories: [],
+      categories: [{ id: "cat-1", name: "常用", links: [] }],
       ui: { categoryLayout: "top" as const },
     };
     const importData = {
       version: 1 as const,
       exportedAt: "2026-03-30T00:00:00.000Z",
-      categories: [],
+      categories: [{ id: "cat-1", name: "常用", links: [] }],
       appearance: {
         mode: "custom" as const,
         custom: { backgroundHex: "#000000" },

@@ -13,6 +13,7 @@ import { Input } from "@/shared/ui/primitives/input";
 import {
   buildSearchUrl,
   getAllEngines,
+  isSameSearchSettings,
   PRESET_SEARCH_ENGINES,
 } from "@/features/search/lib/searchEngines";
 import {
@@ -26,6 +27,7 @@ import {
 } from "@/features/search/lib/searchSettingsStore";
 import { useSearchSuggestions } from "@/features/search/model/useSearchSuggestions";
 import { isImeComposing } from "@/shared/lib/keyboard";
+import { toast } from "@/shared/ui/primitives/use-toast";
 import type { SearchEngine, SearchSettings, SearchSuggestionItem } from "@/shared/types/search";
 
 import { AddSearchEngineDialog } from "./AddSearchEngineDialog";
@@ -45,6 +47,7 @@ export function SearchBar({ onSettingsChange }: SearchBarProps) {
     isSearchSuggestionsOpacityPreviewActive(),
   );
   const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingSettingsRef = useRef<SearchSettings | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -71,18 +74,44 @@ export function SearchBar({ onSettingsChange }: SearchBarProps) {
     });
   }, []);
 
-  useEffect(() => {
-    return () => {
-      if (persistTimerRef.current) clearTimeout(persistTimerRef.current);
-    };
+  const flushPendingSettings = useCallback(() => {
+    if (persistTimerRef.current) {
+      clearTimeout(persistTimerRef.current);
+      persistTimerRef.current = null;
+    }
+
+    const pending = pendingSettingsRef.current;
+    pendingSettingsRef.current = null;
+    if (!pending) return;
+
+    // Another surface (e.g. a backup import) may have replaced the settings
+    // while the debounce was waiting; never write the stale value back.
+    if (!isSameSearchSettings(getCurrentSearchSettings(), pending)) return;
+
+    void persistSearchSettings(pending).catch((error) => {
+      toast({
+        title: "搜索设置保存失败",
+        description: error instanceof Error ? error.message : "浏览器存储不可用",
+        variant: "destructive",
+      });
+    });
   }, []);
 
+  useEffect(() => {
+    return () => {
+      // Flush instead of dropping a save scheduled right before navigation.
+      flushPendingSettings();
+    };
+  }, [flushPendingSettings]);
+
   const persistSettings = useCallback((next: SearchSettings) => {
+    pendingSettingsRef.current = next;
     if (persistTimerRef.current) clearTimeout(persistTimerRef.current);
     persistTimerRef.current = setTimeout(() => {
-      persistSearchSettings(next).catch(() => {});
+      persistTimerRef.current = null;
+      flushPendingSettings();
     }, 300);
-  }, []);
+  }, [flushPendingSettings]);
 
   const saveSettings = useCallback((next: SearchSettings) => {
     const normalized = applySearchSettings(next);

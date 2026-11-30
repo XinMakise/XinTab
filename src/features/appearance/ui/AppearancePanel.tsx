@@ -38,6 +38,7 @@ import {
 
 } from "@/shared/ui/primitives/select";
 
+import { useDebouncedCallback } from "@/shared/lib/hooks/useDebounce";
 import { SURFACE_MATERIAL_OPTIONS } from "@/shared/lib/surfaceMaterial";
 
 import {
@@ -324,6 +325,24 @@ export function AppearancePanel() {
 
   } = useAppearancePanel();
 
+  // Color inputs fire continuously while the native picker is dragged; keep the
+  // visual preview immediate but debounce the storage write.
+  const persistColorDebounced = useDebouncedCallback((next: AppearanceSettings) => {
+    void persist(next);
+  }, 300);
+
+  const previewCustomColor = (
+    key: "backgroundHex" | "foregroundHex" | "primaryHex",
+    value: string,
+  ) => {
+    const next: AppearanceSettings = {
+      ...appearance,
+      custom: { ...appearance.custom, [key]: value },
+    };
+    preview(next);
+    persistColorDebounced(next);
+  };
+
   const presetOptions = useMemo(() => appearancePresets, []);
 
   const canShowCustom = appearance.mode === "custom";
@@ -476,17 +495,7 @@ export function AppearancePanel() {
 
                         value={appearance.custom.backgroundHex}
 
-                        onChange={(e) =>
-
-                          void persist({
-
-                            ...appearance,
-
-                            custom: { ...appearance.custom, backgroundHex: e.target.value },
-
-                          })
-
-                        }
+                        onChange={(e) => previewCustomColor("backgroundHex", e.target.value)}
 
                         aria-label="选择背景色"
 
@@ -506,17 +515,7 @@ export function AppearancePanel() {
 
                         value={appearance.custom.foregroundHex}
 
-                        onChange={(e) =>
-
-                          void persist({
-
-                            ...appearance,
-
-                            custom: { ...appearance.custom, foregroundHex: e.target.value },
-
-                          })
-
-                        }
+                        onChange={(e) => previewCustomColor("foregroundHex", e.target.value)}
 
                         aria-label="选择文字色"
 
@@ -536,17 +535,7 @@ export function AppearancePanel() {
 
                         value={appearance.custom.primaryHex}
 
-                        onChange={(e) =>
-
-                          void persist({
-
-                            ...appearance,
-
-                            custom: { ...appearance.custom, primaryHex: e.target.value },
-
-                          })
-
-                        }
+                        onChange={(e) => previewCustomColor("primaryHex", e.target.value)}
 
                         aria-label="选择主色"
 

@@ -10,6 +10,11 @@ const storageGetMock = vi.fn();
 const storageSetMock = vi.fn();
 const openMock = vi.fn();
 const useSearchSuggestionsMock = vi.fn();
+const toastMock = vi.fn();
+
+vi.mock("@/shared/ui/primitives/use-toast", () => ({
+  toast: (...args: unknown[]) => toastMock(...args),
+}));
 
 vi.mock("@/shared/browser/storage", () => ({
   storage: {
@@ -120,6 +125,36 @@ describe("SearchBar", () => {
     fireEvent.keyDown(input, { key: "Enter", isComposing: true, keyCode: 229 });
 
     expect(openMock).not.toHaveBeenCalled();
+  });
+
+  it("flushes a pending settings write on unmount", async () => {
+    const { unmount } = render(<SearchBar />);
+
+    await screen.findByPlaceholderText("在 Bing 中搜索...");
+    fireEvent.click(screen.getByText("百度"));
+    unmount();
+
+    await waitFor(() => {
+      expect(storageSetMock).toHaveBeenCalledWith(
+        SEARCH_SETTINGS_KEY,
+        expect.objectContaining({ activeEngineId: "baidu" }),
+      );
+    });
+  });
+
+  it("shows a toast when saving search settings fails", async () => {
+    storageSetMock.mockRejectedValueOnce(new Error("quota exceeded"));
+
+    render(<SearchBar />);
+
+    await screen.findByPlaceholderText("在 Bing 中搜索...");
+    fireEvent.click(screen.getByText("百度"));
+
+    await waitFor(() => {
+      expect(toastMock).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "搜索设置保存失败", variant: "destructive" }),
+      );
+    }, { timeout: 2000 });
   });
 
   it("falls back to Bing when the active custom engine is removed", async () => {

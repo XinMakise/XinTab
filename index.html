@@ -10,13 +10,15 @@
 
     <!-- 防止加载闪烁：初始隐藏内容，等待外观初始化完成 -->
     <style>
-      /* 初始状态：内容不可见 */
+      /* 初始状态：内容不可见且不可交互，避免水合完成前修改设置 */
       #root {
         opacity: 0;
+        pointer-events: none;
       }
       /* 外观加载完成后添加 .app-ready 类 */
       #root.app-ready {
         opacity: 1;
+        pointer-events: auto;
         transition: opacity 0.15s ease-out;
       }
       /* 设置中性背景色，避免白色闪烁 */

@@ -184,6 +184,33 @@ describe("useManualNavState", () => {
     );
   });
 
+  it("selects the first category after an import", async () => {
+    mockedStorage.get.mockResolvedValueOnce(undefined);
+    const setActiveCategoryId = vi.fn();
+
+    const { result } = renderHook(() => useManualNavState({ setActiveCategoryId }));
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    act(() => {
+      result.current.handleImport({
+        categories: [
+          { id: "imported", name: "导入", links: [] },
+          { id: "imported-2", name: "导入 2", links: [] },
+        ],
+        ui: { categoryLayout: "top" },
+      });
+    });
+
+    expect(result.current.state.categories.map((category) => category.id)).toEqual([
+      "imported",
+      "imported-2",
+    ]);
+    expect(setActiveCategoryId).toHaveBeenLastCalledWith("imported");
+  });
+
   it("prevents adding equivalent URLs to the same category", async () => {
     mockedStorage.get.mockResolvedValueOnce(savedState);
     const setActiveCategoryId = vi.fn();

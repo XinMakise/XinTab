@@ -9,6 +9,7 @@ import {
   subscribeAppearance,
 } from "@/features/appearance";
 import { cn } from "@/shared/lib/cn";
+import { toast } from "@/shared/ui/primitives/use-toast";
 
 const items = [
   { to: "/", label: "主页", icon: Home },
@@ -26,7 +27,13 @@ export function TopNav() {
   const toggleMode = () => {
     const cur = getCurrentAppearance();
     const nextMode = cur.themeMode === "dark" ? "light" : "dark";
-    void setCurrentAppearance({ ...cur, themeMode: nextMode }, { persist: true });
+    void setCurrentAppearance({ ...cur, themeMode: nextMode }, { persist: true }).catch((error) => {
+      toast({
+        title: "主题设置保存失败",
+        description: error instanceof Error ? error.message : "浏览器存储不可用",
+        variant: "destructive",
+      });
+    });
   };
 
   return (

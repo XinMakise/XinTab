@@ -185,6 +185,43 @@ describe("storage", () => {
     expect(localStore.prefs).toBeUndefined();
   });
 
+  it("falls back to local data when the sync read fails", async () => {
+    const { chrome, localStore } = createChromeStorageMock();
+    localStore.prefs = { theme: "light" };
+    chrome.storage!.sync!.get = () => {
+      throw new Error("sync unavailable");
+    };
+    setGlobalChrome(chrome);
+
+    await expect(storage.get("prefs")).resolves.toEqual({ theme: "light" });
+  });
+
+  it("rejects with the sync error when both sync and local reads fail", async () => {
+    const { chrome } = createChromeStorageMock();
+    chrome.storage!.sync!.get = () => {
+      throw new Error("sync unavailable");
+    };
+    chrome.storage!.local!.get = () => {
+      throw new Error("local unavailable");
+    };
+    setGlobalChrome(chrome);
+
+    await expect(storage.get("prefs")).rejects.toThrow("sync unavailable");
+  });
+
+  it("keeps a successful sync save when local fallback cleanup fails", async () => {
+    const { chrome, syncStore } = createChromeStorageMock();
+    chrome.storage!.local!.remove = (_keys, callback) => {
+      chrome.runtime!.lastError = { message: "local cleanup failed" };
+      callback();
+      delete chrome.runtime!.lastError;
+    };
+    setGlobalChrome(chrome);
+
+    await expect(storage.set("prefs", { theme: "dark" })).resolves.toBeUndefined();
+    expect(syncStore.prefs).toEqual({ theme: "dark" });
+  });
+
   it("propagates marker cleanup failures during local fallback", async () => {
     const { chrome, localStore } = createChromeStorageMock();
     chrome.storage!.sync!.set = (_items, callback) => {

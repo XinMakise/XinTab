@@ -110,11 +110,22 @@ async function setChromeLocalFallback<T>(key: string, value: T): Promise<void> {
 export const storage = {
   async get<T>(key: string): Promise<T | null> {
     if (hasChromeStorageSync()) {
-      const synced = await getChromeStorageItem<T | Record<string, unknown>>("sync", key);
-      if (isLocalFallbackMarker(synced)) {
-        return await getChromeStorageItem<T>("local", key);
+      try {
+        const synced = await getChromeStorageItem<T | Record<string, unknown>>("sync", key);
+        if (isLocalFallbackMarker(synced)) {
+          return await getChromeStorageItem<T>("local", key);
+        }
+        if (synced !== null) return synced as T;
+      } catch (syncError) {
+        if (!hasChromeStorageLocal()) throw syncError;
+        console.warn("读取 chrome.storage.sync 失败，尝试本地副本", syncError);
+        try {
+          return await getChromeStorageItem<T>("local", key);
+        } catch {
+          throw syncError;
+        }
       }
-      if (synced !== null) return synced as T;
+
       if (hasChromeStorageLocal()) {
         return await getChromeStorageItem<T>("local", key);
       }
@@ -135,7 +146,13 @@ export const storage = {
       try {
         await setChromeStorageItem("sync", key, value);
         if (hasChromeStorageLocal()) {
-          await removeChromeStorageItem("local", key);
+          // The sync copy is authoritative; failing to clean up a stale local
+          // fallback must not turn a successful save into a failure.
+          try {
+            await removeChromeStorageItem("local", key);
+          } catch (cleanupError) {
+            console.warn("清理 chrome.storage.local 副本失败", cleanupError);
+          }
         }
       } catch (error) {
         if (!(error instanceof StorageQuotaError)) throw error;

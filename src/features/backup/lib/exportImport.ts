@@ -4,7 +4,7 @@ import type { ManualNavState } from "@/shared/types/manual-nav";
 import type { SearchSettings } from "@/shared/types/search";
 import {
   APPEARANCE_STORAGE_KEY,
-  loadAppearance,
+  getCurrentAppearance,
   getCurrentBackgroundImageDataUrl,
   markAppearancePersisted,
   normalizeAppearanceSettings,
@@ -21,12 +21,18 @@ import {
 import {
   SEARCH_SETTINGS_KEY,
   applySearchSettings,
+  getCurrentSearchSettings,
   markSearchSettingsPersisted,
   normalizeSearchSettings,
 } from "@/features/search";
 import { MANUAL_NAV_STORAGE_KEY } from "@/features/manual-nav/model/manualNavStateShared";
 import { storage } from "@/shared/browser/storage";
-import { normalizeSiteLinkIcon, normalizeSiteUrl } from "@/entities/link";
+import {
+  getComparableSiteUrl,
+  normalizeSiteLinkIcon,
+  normalizeSiteUrl,
+} from "@/entities/link";
+import { MAX_ID_LENGTH, MAX_CATEGORY_NAME_LENGTH, MAX_LINK_TITLE_LENGTH, MAX_URL_LENGTH } from "@/shared/lib/limits";
 import type { SiteLink } from "@/shared/types/link";
 
 const EXPORT_VERSION = 1;
@@ -35,10 +41,6 @@ const MAX_IMPORT_SIZE = 5 * 1024 * 1024;
 const MAX_CATEGORIES = 200;
 const MAX_LINKS_PER_CATEGORY = 500;
 const MAX_TOTAL_LINKS = 5_000;
-const MAX_ID_LENGTH = 128;
-const MAX_CATEGORY_NAME_LENGTH = 100;
-const MAX_LINK_TITLE_LENGTH = 200;
-const MAX_URL_LENGTH = 2_048;
 const DND_ID_SEPARATOR = ":";
 const BLOCKED_IMPORT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const SUPPORTED_BACKGROUND_IMAGE_DATA_URL =
@@ -148,6 +150,9 @@ function validateText(value: unknown, label: string, maxLength: number): string 
 function normalizeImportedCategories(value: unknown): Category[] {
   if (!Array.isArray(value)) {
     throw new Error("缺少分类数据");
+  }
+  if (value.length === 0) {
+    throw new Error("导入文件至少需要一个分类");
   }
   if (value.length > MAX_CATEGORIES) {
     throw new Error(`分类数量不能超过 ${MAX_CATEGORIES} 个`);
@@ -266,10 +271,13 @@ export async function exportData(
   includeAppearance = true,
   includeBackgroundImage = false,
 ): Promise<ExportData> {
-  const searchSettings = await storage.get<SearchSettings>(SEARCH_SETTINGS_KEY);
-  const appearance = includeAppearance ? await loadAppearance() : undefined;
-  const backgroundImage =
-    includeBackgroundImage ? (await getBackgroundImageDataUrl(APPEARANCE_BG_KEY)) ?? undefined : undefined;
+  // Use the runtime snapshots so settings still queued for persistence are not
+  // missing from a backup taken right after a change.
+  const searchSettings = getCurrentSearchSettings();
+  const appearance = includeAppearance ? getCurrentAppearance() : undefined;
+  const backgroundImage = includeBackgroundImage
+    ? (getCurrentBackgroundImageDataUrl() ?? undefined)
+    : undefined;
 
   const bookmarksUI = await storage.get<BookmarksUIState>(BOOKMARKS_UI_KEY);
 
@@ -278,8 +286,8 @@ export async function exportData(
     exportedAt: new Date().toISOString(),
     categories: state.categories,
     ui: state.ui,
-    searchSettings: searchSettings ?? undefined,
-    appearance: appearance ?? undefined,
+    searchSettings,
+    appearance,
     backgroundImage,
     bookmarksUI: bookmarksUI ?? undefined,
   };
@@ -399,53 +407,59 @@ export async function executeImport(
     // 覆盖模式：直接使用导入的数据
     newCategories = data.categories;
   } else {
-    // 合并模式：合并分类和链接
+    // 合并模式：链接 ID 全局唯一，规范化 URL 只在目标分类内去重
     const categoryMap = new Map<string, Category>();
+    const categoryUrlKeys = new Map<string, Set<string>>();
     const existingLinkIds = new Set<string>();
+
+    const buildUrlKeys = (links: SiteLink[]): Set<string> => new Set(
+      links
+        .map((link) => getComparableSiteUrl(link.url))
+        .filter((key): key is string => !!key),
+    );
+
+    const tryMergeLink = (
+      target: SiteLink[],
+      targetUrlKeys: Set<string>,
+      link: SiteLink,
+    ): boolean => {
+      const urlKey = getComparableSiteUrl(link.url);
+      if (existingLinkIds.has(link.id) || (!!urlKey && targetUrlKeys.has(urlKey))) {
+        skippedLinkCount += 1;
+        return false;
+      }
+
+      target.push(link);
+      existingLinkIds.add(link.id);
+      if (urlKey) targetUrlKeys.add(urlKey);
+      return true;
+    };
 
     // 先添加现有分类
     for (const cat of currentState.categories) {
       categoryMap.set(cat.id, { ...cat, links: [...cat.links] });
+      categoryUrlKeys.set(cat.id, buildUrlKeys(cat.links));
       cat.links.forEach((link) => existingLinkIds.add(link.id));
     }
 
     // 合并导入的分类
     for (const importCat of data.categories) {
-      const existing = categoryMap.get(importCat.id);
+      const existing = categoryMap.get(importCat.id)
+        ?? [...categoryMap.values()].find((category) => category.name === importCat.name);
+
       if (existing) {
-        for (const link of importCat.links) {
-          if (!existingLinkIds.has(link.id)) {
-            existing.links.push(link);
-            existingLinkIds.add(link.id);
-          } else {
-            skippedLinkCount += 1;
-          }
-        }
-      } else {
-        // 新分类，检查是否有同名分类
-        const sameNameCat = [...categoryMap.values()].find(
-          (c) => c.name === importCat.name
-        );
-        if (sameNameCat) {
-          for (const link of importCat.links) {
-            if (!existingLinkIds.has(link.id)) {
-              sameNameCat.links.push(link);
-              existingLinkIds.add(link.id);
-            } else {
-              skippedLinkCount += 1;
-            }
-          }
-        } else {
-          const links = importCat.links.filter((link) => {
-            if (existingLinkIds.has(link.id)) {
-              skippedLinkCount += 1;
-              return false;
-            }
-            existingLinkIds.add(link.id);
-            return true;
-          });
-          categoryMap.set(importCat.id, { ...importCat, links });
-        }
+        const targetUrlKeys = categoryUrlKeys.get(existing.id) ?? buildUrlKeys(existing.links);
+        categoryUrlKeys.set(existing.id, targetUrlKeys);
+        importCat.links.forEach((link) => tryMergeLink(existing.links, targetUrlKeys, link));
+        continue;
+      }
+
+      const links: SiteLink[] = [];
+      const targetUrlKeys = new Set<string>();
+      importCat.links.forEach((link) => tryMergeLink(links, targetUrlKeys, link));
+      if (links.length > 0) {
+        categoryMap.set(importCat.id, { ...importCat, links });
+        categoryUrlKeys.set(importCat.id, targetUrlKeys);
       }
     }
 

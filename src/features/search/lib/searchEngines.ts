@@ -161,6 +161,27 @@ export function getAllEngines(settings: SearchSettings): SearchEngine[] {
   return [...PRESET_SEARCH_ENGINES, ...settings.customEngines];
 }
 
+export function isSameSearchSettings(left: SearchSettings, right: SearchSettings): boolean {
+  return (
+    left.activeEngineId === right.activeEngineId
+    && left.showSearchBar === right.showSearchBar
+    && left.showSearchSuggestions === right.showSearchSuggestions
+    && left.suggestionsOpacity === right.suggestionsOpacity
+    && left.suggestionsMaterial === right.suggestionsMaterial
+    && left.customEngines.length === right.customEngines.length
+    && left.customEngines.every((engine, index) => {
+      const other = right.customEngines[index];
+      return (
+        !!other
+        && engine.id === other.id
+        && engine.name === other.name
+        && engine.urlTemplate === other.urlTemplate
+        && engine.icon === other.icon
+      );
+    })
+  );
+}
+
 export function buildSearchUrl(engine: SearchEngine, query: string): string {
   const template = isValidSearchEngineUrlTemplate(engine.urlTemplate)
     ? engine.urlTemplate
