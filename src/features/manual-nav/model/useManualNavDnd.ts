@@ -4,8 +4,10 @@ import {
   type UniqueIdentifier,
 } from "@dnd-kit/core";
 
+import { isSameSiteUrl } from "@/entities/link";
 import type { Category } from "@/shared/types/category";
 import type { ManualNavState } from "@/shared/types/manual-nav";
+import { toast } from "@/shared/ui/primitives/use-toast";
 import {
   moveLinkById,
   reorderCategoriesById,
@@ -116,6 +118,22 @@ export function useManualNavDnd({
           action.resolution.fromIndex,
           action.resolution.toIndex,
         );
+        return;
+      }
+
+      const sourceCategory = categoryByIdRef.current.get(action.resolution.fromCategoryId);
+      const targetCategory = categoryByIdRef.current.get(action.resolution.toCategoryId);
+      const sourceLink = sourceCategory?.links.find((link) => link.id === action.linkId);
+      if (
+        sourceLink
+        && targetCategory?.links.some(
+          (link) => link.id !== sourceLink.id && isSameSiteUrl(link.url, sourceLink.url),
+        )
+      ) {
+        toast({
+          title: "已存在",
+          description: `「${targetCategory.name}」中已有相同 URL。`,
+        });
         return;
       }
 

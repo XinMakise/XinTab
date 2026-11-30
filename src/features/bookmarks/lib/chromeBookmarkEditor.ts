@@ -20,6 +20,7 @@ export async function createBookmark(
   parentId: string,
   title: string,
   url: string,
+  index?: number,
 ): Promise<{ id: string }> {
   if (!hasChromeBookmarks()) {
     throw new Error("Chrome bookmarks API is not available");
@@ -28,7 +29,7 @@ export async function createBookmark(
   const create = getChrome()?.bookmarks?.create;
   if (!create) throw new Error("Chrome bookmarks create API is not available");
   return callChromeApi<{ id: string }>(
-    (done) => create({ parentId, title, url }, (result) => done(result as { id: string })),
+    (done) => create({ parentId, index, title, url }, (result) => done(result as { id: string })),
     "创建书签失败",
   );
 }

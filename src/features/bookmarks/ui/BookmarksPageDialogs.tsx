@@ -56,7 +56,7 @@ export function BookmarksPageDialogs({
           <AlertDialogHeader>
             <AlertDialogTitle>确认删除分类？</AlertDialogTitle>
             <AlertDialogDescription>
-              将删除文件夹「{deletingCategory?.name}」及其下所有书签（共 {deletingCategory?.links.length ?? 0} 个），此操作不可撤销。
+              将删除文件夹「{deletingCategory?.name}」及其下所有书签和子文件夹，此操作不可撤销。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

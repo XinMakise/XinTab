@@ -25,7 +25,10 @@ import {
   markSearchSettingsPersisted,
   normalizeSearchSettings,
 } from "@/features/search";
-import { MANUAL_NAV_STORAGE_KEY } from "@/features/manual-nav/model/manualNavStateShared";
+import {
+  MANUAL_NAV_STORAGE_KEY,
+  normalizeHiddenRecentVisitIds,
+} from "@/features/manual-nav/model/manualNavStateShared";
 import { storage } from "@/shared/browser/storage";
 import {
   getComparableSiteUrl,
@@ -93,9 +96,9 @@ function normalizeImportedManualUi(value: unknown): ManualNavState["ui"] {
   if (recentVisitsCardSize !== undefined) next.recentVisitsCardSize = recentVisitsCardSize;
   if (typeof value.showRecentVisits === "boolean") next.showRecentVisits = value.showRecentVisits;
   if (Array.isArray(value.hiddenRecentVisitIds)) {
-    next.hiddenRecentVisitIds = value.hiddenRecentVisitIds
-      .filter((item): item is string => typeof item === "string" && item.length > 0)
-      .slice(0, MAX_TOTAL_LINKS);
+    next.hiddenRecentVisitIds = normalizeHiddenRecentVisitIds(
+      value.hiddenRecentVisitIds as string[],
+    );
   }
 
   return next;

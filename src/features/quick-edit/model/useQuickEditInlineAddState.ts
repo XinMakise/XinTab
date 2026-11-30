@@ -6,7 +6,7 @@ import type { SiteLink } from "@/shared/types/link";
 
 type UseQuickEditInlineAddStateOptions = {
   categoryId: string;
-  onAdd: (categoryId: string, link: SiteLink) => void;
+  onAdd: (categoryId: string, link: SiteLink) => boolean | void;
 };
 
 export function useQuickEditInlineAddState({
@@ -20,11 +20,13 @@ export function useQuickEditInlineAddState({
     const url = normalizeSiteUrl(value);
     if (!url) return;
 
-    onAdd(categoryId, {
+    const added = onAdd(categoryId, {
       id: crypto.randomUUID(),
       title: extractSiteName(url),
       url,
     });
+    if (added === false) return;
+
     setValue("");
     requestAnimationFrame(() => inputRef.current?.focus());
   };

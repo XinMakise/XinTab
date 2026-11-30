@@ -74,14 +74,20 @@ export function useManualNavPage(): {
     onRenameCategory: renameCategory,
   });
 
-  // Keep one spare visit loaded so removing a card can backfill immediately.
-  const recentVisitsFetchCount = recentVisitsCount + hiddenRecentVisitIds.length + 1;
+  // Keep one spare visit loaded so removing a card can backfill immediately,
+  // but do not let a long hidden list blow up the history query.
+  const hiddenVisitIdSet = useMemo(
+    () => new Set(hiddenRecentVisitIds),
+    [hiddenRecentVisitIds],
+  );
+  const recentVisitsFetchCount =
+    recentVisitsCount + Math.min(hiddenRecentVisitIds.length, 50) + 1;
   const { recentVisits: loadedRecentVisits, historyAvailable } = useRecentVisits({
     enabled: showRecentVisits,
     count: recentVisitsFetchCount,
   });
   const recentVisits = loadedRecentVisits
-    .filter((item) => !hiddenRecentVisitIds.includes(item.id))
+    .filter((item) => !hiddenVisitIdSet.has(item.id))
     .slice(0, recentVisitsCount);
 
   const { setEditingLink, dialogsProps } = useManualNavPageDialogsState({

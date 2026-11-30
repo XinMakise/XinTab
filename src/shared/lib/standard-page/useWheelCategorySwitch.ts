@@ -39,13 +39,13 @@ export function useWheelCategorySwitch<T extends WheelCategoryItem>({
       const delta = e.deltaY;
       if (Math.abs(delta) < minDelta) return;
 
-      e.preventDefault();
-      e.stopPropagation();
-
       accumulatedDeltaRef.current += delta;
 
       const steps = Math.trunc(accumulatedDeltaRef.current / wheelStep);
       if (steps === 0) return;
+
+      e.preventDefault();
+      e.stopPropagation();
 
       accumulatedDeltaRef.current = accumulatedDeltaRef.current % wheelStep;
       const clampedSteps = Math.sign(steps);

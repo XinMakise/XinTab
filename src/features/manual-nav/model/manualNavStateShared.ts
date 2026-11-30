@@ -1,17 +1,38 @@
+import { normalizeComparableHost } from "@/entities/link";
 import {
   RECENT_VISITS_CARD_SIZE_MIN,
   normalizeRecentVisitsRows,
 } from "@/features/recent-visits";
+import { MAX_HIDDEN_RECENT_VISITS } from "@/shared/lib/limits";
 import type { ManualNavState } from "@/shared/types/manual-nav";
 
 export const MANUAL_NAV_STORAGE_KEY = "manual_nav_v1";
 
+function normalizeHiddenVisitId(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return normalizeComparableHost(parsed.hostname);
+    }
+  } catch {
+    // A bare hostname is the normal case and is handled below.
+  }
+
+  return normalizeComparableHost(trimmed);
+}
+
 export function normalizeHiddenRecentVisitIds(value: string[] | undefined): string[] {
   if (!Array.isArray(value)) return [];
 
-  return Array.from(
-    new Set(value.filter((item): item is string => typeof item === "string" && item.length > 0)),
-  );
+  const normalized = value
+    .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+    .map(normalizeHiddenVisitId)
+    .filter(Boolean);
+
+  return Array.from(new Set(normalized)).slice(-MAX_HIDDEN_RECENT_VISITS);
 }
 
 export const DEFAULT_MANUAL_NAV_UI = {

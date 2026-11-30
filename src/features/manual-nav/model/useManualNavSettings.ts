@@ -89,7 +89,7 @@ export function useManualNavSettings({
         ...prev,
         ui: {
           ...(prev.ui ?? {}),
-          hiddenRecentVisitIds: [...hiddenIds, recentVisitId],
+          hiddenRecentVisitIds: normalizeHiddenRecentVisitIds([...hiddenIds, recentVisitId]),
         },
       };
     });

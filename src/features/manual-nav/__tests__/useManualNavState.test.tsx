@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useManualNavState } from "@/features/manual-nav";
 import { RECENT_VISITS_CARD_SIZE_MIN } from "@/features/recent-visits";
 import { storage } from "@/shared/browser/storage";
+import { MAX_HIDDEN_RECENT_VISITS } from "@/shared/lib/limits";
 import { toast } from "@/shared/ui/primitives/use-toast";
 import type { ManualNavState } from "@/shared/types/manual-nav";
 
@@ -64,6 +65,28 @@ describe("useManualNavState", () => {
     expect(setActiveCategoryId).toHaveBeenCalledWith("saved");
   });
 
+  it("normalizes and caps hidden recent visit ids", async () => {
+    const hiddenRecentVisitIds = [
+      ...Array.from({ length: MAX_HIDDEN_RECENT_VISITS + 5 }, (_, index) => `https://www.site-${index}.example`),
+      "https://www.example.com/",
+    ];
+    mockedStorage.get.mockResolvedValueOnce({
+      categories: savedState.categories,
+      ui: { hiddenRecentVisitIds },
+    });
+    const setActiveCategoryId = vi.fn();
+
+    const { result } = renderHook(() => useManualNavState({ setActiveCategoryId }));
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    expect(result.current.hiddenRecentVisitIds).toHaveLength(MAX_HIDDEN_RECENT_VISITS);
+    expect(result.current.hiddenRecentVisitIds).toContain("example.com");
+    expect(result.current.hiddenRecentVisitIds.every((id) => !id.startsWith("www."))).toBe(true);
+  });
+
   it("persists normalized UI settings after updates", async () => {
     mockedStorage.get.mockResolvedValueOnce(undefined);
     const setActiveCategoryId = vi.fn();
@@ -117,7 +140,7 @@ describe("useManualNavState", () => {
           showRecentVisits: false,
           recentVisitsRows: 1,
           recentVisitsCardSize: RECENT_VISITS_CARD_SIZE_MIN,
-          hiddenRecentVisitIds: ["https://openai.com"],
+          hiddenRecentVisitIds: ["openai.com"],
         }),
       }),
     );

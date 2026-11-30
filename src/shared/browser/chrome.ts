@@ -31,7 +31,7 @@ export type ChromeLike = {
     remove?: (id: string, cb: () => void) => void;
     removeTree?: (id: string, cb: () => void) => void;
     create?: (
-      bookmark: { parentId: string; title: string; url?: string },
+      bookmark: { parentId: string; index?: number; title: string; url?: string },
       cb: (result: ChromeBookmarkNode) => void
     ) => void;
     update?: (

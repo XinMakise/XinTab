@@ -8,7 +8,7 @@ import type { SiteLink } from "@/shared/types/link";
 
 type QuickEditInlineQuickAddProps = {
   categoryId: string;
-  onAdd: (categoryId: string, link: SiteLink) => void;
+  onAdd: (categoryId: string, link: SiteLink) => boolean | void;
 };
 
 export function QuickEditInlineQuickAdd({

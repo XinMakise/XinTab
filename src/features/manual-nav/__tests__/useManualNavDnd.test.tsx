@@ -1,9 +1,16 @@
 import { useMemo, useState } from "react";
 import { act, renderHook } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { useManualNavDnd } from "@/features/manual-nav/model/useManualNavDnd";
+import { toast } from "@/shared/ui/primitives/use-toast";
 import type { ManualNavState } from "@/shared/types/manual-nav";
+
+vi.mock("@/shared/ui/primitives/use-toast", () => ({
+  toast: vi.fn(),
+}));
+
+const mockedToast = vi.mocked(toast);
 
 const initialState: ManualNavState = {
   categories: [
@@ -87,6 +94,33 @@ describe("useManualNavDnd", () => {
       true,
     );
     expect(result.current.activeCategoryId).toBe("cat-a");
+  });
+
+  it("blocks moving a link into a category that already has an equivalent URL", () => {
+    const stateWithDuplicate: ManualNavState = {
+      categories: [
+        initialState.categories[0],
+        {
+          id: "cat-b",
+          name: "Cat B",
+          links: [{ id: "link-3", title: "One", url: "https://www.one.example/" }],
+        },
+      ],
+    };
+    const result = makeHook(stateWithDuplicate);
+
+    act(() => {
+      result.current.hook.onDragEnd({
+        active: { id: "link:link-1", data: { current: { type: "nav-link" } } },
+        over: { id: "link:link-3", data: { current: { type: "nav-link" } } },
+      } as never);
+    });
+
+    expect(result.current.state.categories[0].links.some((link) => link.id === "link-1")).toBe(true);
+    expect(result.current.state.categories[1].links.map((link) => link.id)).toEqual(["link-3"]);
+    expect(mockedToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "已存在" }),
+    );
   });
 
   it("switches dragOverZone when dragging over category button", () => {

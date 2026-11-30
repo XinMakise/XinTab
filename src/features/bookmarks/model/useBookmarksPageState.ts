@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { toast } from "@/shared/ui/primitives/use-toast";
 import { getBookmarksByFolders, getBookmarksBarId } from "@/features/bookmarks/lib/bookmarks";
@@ -31,35 +31,76 @@ export function useBookmarksPageState() {
   const [error, setError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | undefined>(undefined);
   const [uiState, setUiState] = useState<BookmarksUIState>(DEFAULT_UI);
+  const requestSeqRef = useRef(0);
+
+  const refreshFromChrome = useCallback(async (options?: { showLoading?: boolean }) => {
+    const seq = ++requestSeqRef.current;
+    if (options?.showLoading) setLoading(true);
+
+    try {
+      // Empty folders must be included or a newly created folder disappears
+      // after the next reload.
+      const result = await getBookmarksByFolders({ includeEmpty: true });
+      if (seq !== requestSeqRef.current) return false;
+
+      setCategories(result);
+      setActiveId((currentId) =>
+        result.some((category) => category.id === currentId) ? currentId : result[0]?.id,
+      );
+      setError(null);
+      return true;
+    } catch (error) {
+      if (seq !== requestSeqRef.current) return false;
+      if (options?.showLoading) {
+        setError(error instanceof Error ? error.message : "读取书签失败");
+      }
+      return false;
+    } finally {
+      if (seq === requestSeqRef.current && options?.showLoading) {
+        setLoading(false);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     let mounted = true;
 
-    (async () => {
+    void (async () => {
       try {
-        setLoading(true);
         const savedUI = await storage.get<BookmarksUIState>(BOOKMARKS_UI_KEY);
         if (mounted && savedUI) {
           setUiState({ ...DEFAULT_UI, ...savedUI });
         }
-
-        const result = await getBookmarksByFolders();
-        if (!mounted) return;
-
-        setCategories(result);
-        setActiveId(result[0]?.id);
       } catch (error) {
-        const message = error instanceof Error ? error.message : "读取书签失败";
-        if (mounted) setError(message);
-      } finally {
-        if (mounted) setLoading(false);
+        console.warn("Failed to load bookmarks UI state", error);
+      }
+
+      if (mounted) {
+        await refreshFromChrome({ showLoading: true });
       }
     })();
 
     return () => {
       mounted = false;
+      requestSeqRef.current += 1;
     };
-  }, []);
+  }, [refreshFromChrome]);
+
+  useEffect(() => {
+    const refresh = () => {
+      void refreshFromChrome();
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [refreshFromChrome]);
 
   const debouncedPersist = useDebouncedCallback(
     (nextUiState: BookmarksUIState) => {
@@ -112,7 +153,8 @@ export function useBookmarksPageState() {
 
   const handleAddBookmark = useCallback(async (categoryId: string, link: SiteLink) => {
     try {
-      const result = await createBookmark(categoryId, link.title, link.url);
+      // The UI inserts at the top; pass index 0 so Chrome stores the same order.
+      const result = await createBookmark(categoryId, link.title, link.url, 0);
       setCategories((prev) =>
         prev.map((category) =>
           category.id === categoryId
@@ -200,7 +242,7 @@ export function useBookmarksPageState() {
       }
 
       if (targetCategoryId !== oldCategoryId) {
-        await moveBookmark(updatedLink.id, { parentId: targetCategoryId });
+        await moveBookmark(updatedLink.id, { parentId: targetCategoryId, index: 0 });
       }
 
       toast({ title: "已保存" });
@@ -258,6 +300,7 @@ export function useBookmarksPageState() {
 
   const handleDeleteFolder = useCallback(async (category: Category) => {
     const snapshot = categories;
+    const previousActiveId = activeId;
     setCategories((prev) => prev.filter((item) => item.id !== category.id));
     setActiveId((prevId) => {
       if (prevId !== category.id) return prevId;
@@ -267,11 +310,17 @@ export function useBookmarksPageState() {
 
     try {
       await removeBookmarkFolder(category.id);
-      toast({ title: "分类已删除" });
+      // removeTree also deletes descendants; re-read the tree so flattened
+      // subfolder categories disappear immediately.
+      const refreshed = await refreshFromChrome();
+      toast({
+        title: refreshed ? "分类已删除" : "分类已删除，但列表刷新失败",
+      });
     } catch (error) {
       rollback(snapshot, error);
+      setActiveId(previousActiveId);
     }
-  }, [categories, rollback]);
+  }, [activeId, categories, refreshFromChrome, rollback]);
 
   const handleCategoryOrderChange = useCallback((order: string[]) => {
     setUiState((prev) => ({ ...prev, categoryOrder: order }));

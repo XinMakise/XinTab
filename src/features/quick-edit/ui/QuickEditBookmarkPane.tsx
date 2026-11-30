@@ -51,7 +51,8 @@ export function QuickEditBookmarkPane({
     return <QuickEditPaneMessage title="加载书签中..." />;
   }
 
-  if (filteredCategories.length === 0) {
+  const hasAnyBookmarks = categories.some((category) => category.links.length > 0);
+  if (!hasAnyBookmarks) {
     return <QuickEditPaneMessage title="暂无书签" />;
   }
 
@@ -63,17 +64,23 @@ export function QuickEditBookmarkPane({
         value={bookmarkSearch}
         onValueChange={setBookmarkSearch}
       />
-      {filteredCategories.map((category) => (
-        <QuickEditBookmarkFolder
-          key={category.id}
-          category={category}
-          expanded={expandedIds.has(category.id)}
-          onToggle={() => toggleExpandedId(category.id)}
-          onEdit={onEdit}
-          onRemove={onRemove}
-          onQuickAdd={onQuickAdd}
-        />
-      ))}
+      {filteredCategories.length === 0 ? (
+        <div className="rounded-md border border-dashed px-3 py-6 text-center text-xs text-muted-foreground">
+          未找到匹配的书签
+        </div>
+      ) : (
+        filteredCategories.map((category) => (
+          <QuickEditBookmarkFolder
+            key={category.id}
+            category={category}
+            expanded={expandedIds.has(category.id)}
+            onToggle={() => toggleExpandedId(category.id)}
+            onEdit={onEdit}
+            onRemove={onRemove}
+            onQuickAdd={onQuickAdd}
+          />
+        ))
+      )}
     </div>
   );
 }

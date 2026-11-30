@@ -36,7 +36,23 @@ describe("recentVisits", () => {
     expect(getRecentVisitsMinColumnWidth(110, 1.2)).toBe(232);
   });
 
-  it("filters non-http urls, deduplicates by exact hostname, and keeps the newest items first", () => {
+  it("merges www and apex hosts into a single recent visit", () => {
+    const items: ChromeHistoryItem[] = [
+      { url: "https://www.example.com/a", title: "WWW", lastVisitTime: 2_000 },
+      { url: "https://example.com/b", title: "Apex", lastVisitTime: 1_000 },
+    ];
+
+    const normalized = normalizeRecentVisitItems(items);
+
+    expect(normalized).toHaveLength(1);
+    expect(normalized[0]).toMatchObject({
+      id: "example.com",
+      title: "WWW",
+      url: "https://www.example.com/a",
+    });
+  });
+
+  it("filters non-http urls, deduplicates by normalized hostname, and keeps the newest items first", () => {
     const items: ChromeHistoryItem[] = [
       {
         url: "https://github.com/openai/openai",

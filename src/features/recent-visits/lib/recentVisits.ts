@@ -5,7 +5,7 @@ import {
   type ChromeHistoryItem,
 } from "@/shared/browser/chrome";
 import { BASE_RECENT_VISITS_CARD_MIN_WIDTH } from "@/shared/lib/appScale";
-import { extractSiteName } from "@/entities/link";
+import { extractSiteName, normalizeComparableHost } from "@/entities/link";
 import type { RecentVisitItem } from "@/shared/types/recent-visit";
 
 export const RECENT_VISITS_LIMIT = 10;
@@ -137,10 +137,10 @@ function toRecentVisitItem(item: ChromeHistoryItem): RecentVisitItem | null {
   try {
     const parsed = new URL(item.url);
     const origin = parsed.origin;
-    const domain = parsed.hostname;
+    const host = normalizeComparableHost(parsed.hostname) || parsed.hostname;
 
     return {
-      id: domain,
+      id: host,
       title: normalizeRecentVisitTitle(item.title, item.url),
       url: item.url,
       origin,

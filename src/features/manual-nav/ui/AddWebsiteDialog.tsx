@@ -116,7 +116,7 @@ export function AddWebsiteDialog({
 }: {
   categories: Category[];
   defaultCategoryId?: string;
-  onAdd: (categoryId: string, link: SiteLink) => void;
+  onAdd: (categoryId: string, link: SiteLink) => boolean | void;
   trigger?: React.ReactNode;
   enableCustomIcon?: boolean;
   candidateCatalogUrl?: string;
@@ -170,12 +170,13 @@ export function AddWebsiteDialog({
 
   const submit = () => {
     if (!canSubmit) return;
-    onAdd(categoryId, {
+    const added = onAdd(categoryId, {
       id: crypto.randomUUID(),
       url: normalizedUrl,
       title: effectiveTitle,
       icon: enableCustomIcon ? normalizeSiteLinkIcon(icon) : undefined,
     });
+    if (added === false) return;
     onOpenChange(false);
   };
 

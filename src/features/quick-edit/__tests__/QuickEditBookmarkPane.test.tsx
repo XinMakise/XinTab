@@ -43,6 +43,26 @@ describe("QuickEditBookmarkPane", () => {
     expect(screen.getByText("加载书签中...")).toBeInTheDocument();
   });
 
+  it("keeps the search input when no bookmark matches so the query can be cleared", () => {
+    render(
+      <QuickEditBookmarkPane
+        categories={categories}
+        loading={false}
+        isAvailable
+        open
+      />,
+    );
+
+    const input = screen.getByPlaceholderText("搜索书签...");
+    fireEvent.change(input, { target: { value: "no-such-bookmark" } });
+
+    expect(input).toBeInTheDocument();
+    expect(screen.getByText("未找到匹配的书签")).toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: "" } });
+    expect(screen.getByText("开发")).toBeInTheDocument();
+  });
+
   it("filters bookmark folders and resets search after close and reopen", () => {
     const { rerender } = render(
       <QuickEditBookmarkPane

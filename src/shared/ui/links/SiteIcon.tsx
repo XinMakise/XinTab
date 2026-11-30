@@ -434,7 +434,12 @@ export const SiteIcon = React.memo(function SiteIcon({
   }, [cacheKey, chromeQuickSrc, iconKey, url]);
 
   const effectiveResolvedAutoIconSrc =
-    resolvedAutoIconSrc && !failedAutoIconSrcs.includes(resolvedAutoIconSrc)
+    resolvedAutoIconSrc
+    && !failedAutoIconSrcs.includes(resolvedAutoIconSrc)
+    && (
+      siteIconSettings.useThirdPartyIconServices
+      || !isThirdPartyAutoSiteIconSrc(resolvedAutoIconSrc)
+    )
       ? resolvedAutoIconSrc
       : undefined;
 
