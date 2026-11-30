@@ -221,17 +221,25 @@ describe("SiteIcon", () => {
     );
   });
 
-  it("uses Chrome favicon only when the extension favicon endpoint is available", async () => {
+  it("requests Chrome favicons at the device-pixel size", () => {
+    const originalDpr = Object.getOwnPropertyDescriptor(window, "devicePixelRatio");
+    Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 2 });
     stubChromeFaviconRuntime();
 
-    render(<SiteIcon url="https://example.com" title="Example" />);
+    const { unmount } = render(<SiteIcon url="https://retina.example.com" title="Retina" />);
 
-    expect(screen.getByRole("img", { name: "Example 图标" })).toHaveAttribute(
+    expect(screen.getByRole("img", { name: "Retina 图标" })).toHaveAttribute(
       "src",
-      "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fexample.com%2F&size=48",
+      expect.stringContaining("size=96"),
     );
 
-    expect(loadedImages.length).toBeGreaterThanOrEqual(0);
+    unmount();
+    if (originalDpr) {
+      Object.defineProperty(window, "devicePixelRatio", originalDpr);
+    } else {
+      delete (window as { devicePixelRatio?: number }).devicePixelRatio;
+    }
+    window.dispatchEvent(new Event("resize"));
   });
 
   it("does not flash the automatic text placeholder when an auto icon resolves quickly", async () => {

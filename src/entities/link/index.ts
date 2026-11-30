@@ -33,6 +33,7 @@ export {
   isThirdPartyAutoSiteIconSrc,
   isUsableAutoSiteIconImage,
   markAutoSiteIconUpgradeProbed,
+  normalizeChromeFaviconSize,
   registerCuratedSiteIconCandidates,
   selectAutoSiteIconUpgradeCandidates,
   setCachedAutoSiteIconSrc,

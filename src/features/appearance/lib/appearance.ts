@@ -1,4 +1,5 @@
 import { emitAppLayoutScaleChange } from "@/shared/lib/appScale";
+import { subscribeViewportEnvironmentChange } from "@/shared/lib/viewportStore";
 import {
   getSurfaceMaterialTokens,
   normalizeSurfaceMaterial,
@@ -228,19 +229,9 @@ export function refreshCurrentAppearanceLayout(): void {
 export function subscribeAppearanceLayoutEnvironment(): () => void {
   if (typeof window === "undefined") return () => {};
 
-  const handleChange = () => refreshCurrentAppearanceLayout();
-  const resolutionQuery = typeof window.matchMedia === "function"
-    ? window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`)
-    : null;
-  window.addEventListener("resize", handleChange);
-  window.visualViewport?.addEventListener("resize", handleChange);
-  resolutionQuery?.addEventListener("change", handleChange);
-
-  return () => {
-    window.removeEventListener("resize", handleChange);
-    window.visualViewport?.removeEventListener("resize", handleChange);
-    resolutionQuery?.removeEventListener("change", handleChange);
-  };
+  // Raw viewport/DPR changes only; app scale changes are emitted by this
+  // function itself and would otherwise create a feedback loop.
+  return subscribeViewportEnvironmentChange(() => refreshCurrentAppearanceLayout());
 }
 
 function setCssVar(name: string, value: string) {

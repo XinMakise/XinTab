@@ -45,9 +45,10 @@ export function RecentVisitsSection({
   const visibleItems = items.slice(0, visibleCount);
 
   useLayoutEffect(() => {
+    const node = sectionRef.current;
     const updateWidth = () => {
       setContainerWidth(
-        sectionRef.current?.clientWidth ||
+        node?.clientWidth ||
           estimateRecentVisitsContentWidth(
             viewportWidth,
           ),
@@ -55,7 +56,14 @@ export function RecentVisitsSection({
     };
 
     updateWidth();
-  }, [layoutScaleVersion, viewportWidth]);
+    if (!node || typeof ResizeObserver === "undefined") return;
+
+    // Layout/sidebar changes (e.g. switching top/left layout or dragging the
+    // category width) do not necessarily resize the viewport.
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [items.length, layoutScaleVersion, viewportWidth]);
 
   if (!items.length) return null;
 

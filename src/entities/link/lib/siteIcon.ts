@@ -193,7 +193,7 @@ function buildSimpleIconCandidates(hostVariants: string[]): string[] {
 // box, so a retina screen never gets an upscaled 32px bitmap.
 const CHROME_FAVICON_SIZE_STEPS = [32, 48, 64, 96, 128, 192, 256] as const;
 
-function normalizeChromeFaviconSize(size?: number): number {
+export function normalizeChromeFaviconSize(size?: number): number {
   const requested =
     typeof size === "number" && Number.isFinite(size) ? Math.round(size) : DEFAULT_CHROME_FAVICON_SIZE;
   const clamped = Math.min(

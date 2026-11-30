@@ -13,6 +13,7 @@ import {
   isUsableAutoSiteIconImage,
   loadSiteIconSettings,
   markAutoSiteIconUpgradeProbed,
+  normalizeChromeFaviconSize,
   selectAutoSiteIconUpgradeCandidates,
   setCachedAutoSiteIconSrc,
   subscribeSiteIconSettings,
@@ -25,7 +26,10 @@ import {
   getSuggestedSiteIconText,
   normalizeSiteLinkIcon,
 } from "@/entities/link";
+import { getRuntimeAppUiScale } from "@/shared/lib/appScale";
 import { cn } from "@/shared/lib/cn";
+import { useAppLayoutScaleVersion } from "@/shared/lib/hooks/useAppLayoutScaleVersion";
+import { useDevicePixelRatio } from "@/shared/lib/hooks/useViewportMetrics";
 import type { SiteLinkIcon } from "@/shared/types/link";
 
 const DEFAULT_ICON_SIZE = 36;
@@ -81,14 +85,14 @@ function parsePixelValue(value?: React.CSSProperties["width"]): number | null {
   return null;
 }
 
-function resolveIconSize(style?: React.CSSProperties): number {
+function resolveIconSize(style?: React.CSSProperties): number | null {
   const width = parsePixelValue(style?.width);
   const height = parsePixelValue(style?.height);
 
   if (width && height) return Math.min(width, height);
   if (width) return width;
   if (height) return height;
-  return DEFAULT_ICON_SIZE;
+  return null;
 }
 
 function isChromeFaviconCandidate(src: string): boolean {
@@ -365,18 +369,23 @@ export const SiteIcon = React.memo(function SiteIcon({
   style?: React.CSSProperties;
 }) {
   const host = useMemo(() => safeHostname(url), [url]);
-  const iconSize = useMemo(() => resolveIconSize(style), [style]);
+  // Subscribe to layout scale changes so the CSS variable is read again after
+  // the root font size changes.
+  useAppLayoutScaleVersion();
+  const devicePixelRatio = useDevicePixelRatio();
+  // The icon box is `h-9` (2.25rem); the root font size is scaled by the app
+  // UI scale. Keep the Chrome request and text glyphs in sync with that box.
+  const iconSize = resolveIconSize(style) ?? DEFAULT_ICON_SIZE * getRuntimeAppUiScale();
   const normalizedIcon = useMemo(() => normalizeSiteLinkIcon(icon), [icon]);
   const iconKey = useMemo(() => getSiteIconKey(normalizedIcon), [normalizedIcon]);
   const cacheKey = useMemo(() => getAutoSiteIconCacheKey(url), [url]);
 
   // Chrome's `_favicon` endpoint scales whatever bitmap it cached into the
   // requested size, so ask for the device-pixel size of this icon box.
-  const chromeFaviconSize = useMemo(() => {
-    const devicePixelRatio =
-      typeof window !== "undefined" && window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
-    return Math.min(256, Math.max(32, Math.ceil(iconSize * devicePixelRatio)));
-  }, [iconSize]);
+  const chromeFaviconSize = useMemo(
+    () => normalizeChromeFaviconSize(iconSize * devicePixelRatio),
+    [devicePixelRatio, iconSize],
+  );
 
   const siteIconSettings = useSyncExternalStore(
     subscribeSiteIconSettings,

@@ -1,52 +1,27 @@
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
-import { subscribeAppLayoutScaleChange } from "@/shared/lib/appScale";
+import {
+  getDevicePixelRatioSnapshot,
+  getViewportMetricsSnapshot,
+  subscribeViewportMetrics,
+  type ViewportMetrics,
+} from "@/shared/lib/viewportStore";
 
-export type ViewportMetrics = {
-  width: number;
-  height: number;
-  devicePixelRatio: number;
-  version: number;
-};
-
-function readViewportMetrics(version = 0): ViewportMetrics {
-  if (typeof window === "undefined") {
-    return { width: 1280, height: 720, devicePixelRatio: 1, version };
-  }
-
-  const viewport = window.visualViewport;
-  return {
-    width: viewport?.width ?? window.innerWidth,
-    height: viewport?.height ?? window.innerHeight,
-    devicePixelRatio: window.devicePixelRatio || 1,
-    version,
-  };
-}
+export type { ViewportMetrics } from "@/shared/lib/viewportStore";
 
 export function useViewportMetrics(): ViewportMetrics {
-  const [metrics, setMetrics] = useState<ViewportMetrics>(() => readViewportMetrics());
+  return useSyncExternalStore(
+    subscribeViewportMetrics,
+    getViewportMetricsSnapshot,
+    getViewportMetricsSnapshot,
+  );
+}
 
-  useEffect(() => {
-    if (typeof window === "undefined") return undefined;
-
-    const update = () => {
-      setMetrics((previous) => readViewportMetrics(previous.version + 1));
-    };
-    const unsubscribeScale = subscribeAppLayoutScaleChange(update);
-    const resolutionQuery = typeof window.matchMedia === "function"
-      ? window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`)
-      : null;
-
-    window.addEventListener("resize", update);
-    window.visualViewport?.addEventListener("resize", update);
-    resolutionQuery?.addEventListener("change", update);
-    return () => {
-      window.removeEventListener("resize", update);
-      window.visualViewport?.removeEventListener("resize", update);
-      resolutionQuery?.removeEventListener("change", update);
-      unsubscribeScale();
-    };
-  }, []);
-
-  return metrics;
+/** Subscribes to DPR only, so width/height-only resizes do not re-render. */
+export function useDevicePixelRatio(): number {
+  return useSyncExternalStore(
+    subscribeViewportMetrics,
+    getDevicePixelRatioSnapshot,
+    getDevicePixelRatioSnapshot,
+  );
 }
