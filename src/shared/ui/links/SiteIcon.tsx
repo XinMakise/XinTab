@@ -8,6 +8,8 @@ import {
   getCurrentSiteIconSettings,
   isAutoSiteIconUpgradeProbed,
   isCacheableAutoSiteIconSrc,
+  isHighResolutionAutoSiteIconSrc,
+  isThirdPartyAutoSiteIconSrc,
   isUsableAutoSiteIconImage,
   loadSiteIconSettings,
   markAutoSiteIconUpgradeProbed,
@@ -36,10 +38,13 @@ const AUTO_ICON_DIRECT_TIMEOUT_MS = 1200;
 // hanging source cannot block the rest of the ladder.
 const AUTO_ICON_PROBE_STAGGER_MS = 120;
 const AUTO_ICON_UPGRADE_DEADLINE_MS = 2600;
-const AUTO_ICON_FALLBACK_DEADLINE_MS = 3000;
+const AUTO_ICON_FALLBACK_DEADLINE_MS = 3500;
 const AUTO_ICON_TEXT_PLACEHOLDER_DELAY_MS = 240;
-const AUTO_ICON_UPGRADE_PROBE_LIMIT = 3;
-const AUTO_ICON_FALLBACK_PROBE_LIMIT = 8;
+const AUTO_ICON_UPGRADE_PROBE_LIMIT = 5;
+// A subdomain can have 12 first-party candidates before the first third-party
+// one; keep the whole ladder reachable instead of truncating the ico fallback.
+const AUTO_ICON_FALLBACK_PROBE_LIMIT = 16;
+const AUTO_ICON_LOW_QUALITY_CHROME_MAX_SIZE = 32;
 const MAX_CONCURRENT_ICON_PROBES = 6;
 
 function safeHostname(url: string) {
@@ -400,6 +405,10 @@ export const SiteIcon = React.memo(function SiteIcon({
   const [failedAutoIconSrcs, setFailedAutoIconSrcs] = useState<string[]>([]);
   const [quickFailed, setQuickFailed] = useState(false);
   const [quickLoaded, setQuickLoaded] = useState(false);
+  const [chromeQuickNaturalSize, setChromeQuickNaturalSize] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
   const [imageIconFailed, setImageIconFailed] = useState(false);
   const [showAutoTextPlaceholder, setShowAutoTextPlaceholder] = useState(false);
 
@@ -410,6 +419,7 @@ export const SiteIcon = React.memo(function SiteIcon({
     setFailedAutoIconSrcs((current) => (current.length === 0 ? current : []));
     setQuickFailed(false);
     setQuickLoaded(false);
+    setChromeQuickNaturalSize(null);
     setImageIconFailed(false);
     setShowAutoTextPlaceholder(false);
   }, [cacheKey, chromeQuickSrc, iconKey, url]);
@@ -418,6 +428,10 @@ export const SiteIcon = React.memo(function SiteIcon({
     resolvedAutoIconSrc && !failedAutoIconSrcs.includes(resolvedAutoIconSrc)
       ? resolvedAutoIconSrc
       : undefined;
+
+  const chromeQuickIsLowQuality = chromeQuickNaturalSize !== null
+    && Math.min(chromeQuickNaturalSize.width, chromeQuickNaturalSize.height)
+      <= AUTO_ICON_LOW_QUALITY_CHROME_MAX_SIZE;
 
   useEffect(() => {
     if (!shouldResolveAutoIcon) {
@@ -428,21 +442,36 @@ export const SiteIcon = React.memo(function SiteIcon({
 
     const showQuick = !!chromeQuickSrc && !quickFailed;
     const cached = getCachedAutoSiteIconSrc(cacheKey);
-    const usableCached = cached && !failedAutoIconSrcs.includes(cached) ? cached : undefined;
+    if (cached && !siteIconSettings.useThirdPartyIconServices && isThirdPartyAutoSiteIconSrc(cached)) {
+      clearCachedAutoSiteIconSrc(cacheKey);
+    }
+    const usableCached = cached
+      && (siteIconSettings.useThirdPartyIconServices || !isThirdPartyAutoSiteIconSrc(cached))
+      && !failedAutoIconSrcs.includes(cached)
+      ? cached
+      : undefined;
     const surface = usableCached ?? (showQuick ? chromeQuickSrc : undefined);
+    const surfaceIsLowQualityChrome = !!surface
+      && surface === chromeQuickSrc
+      && chromeQuickIsLowQuality;
 
     if (usableCached) setResolvedAutoIconSrc(usableCached);
 
     // Nothing better can be found for this host: skip the extra requests until
-    // the cached source stops loading.
-    if (surface && isAutoSiteIconUpgradeProbed(cacheKey)) {
+    // the cached source stops loading. A low quality Chrome placeholder still
+    // needs the ico ladder so a real site icon can replace it.
+    if (surface && !surfaceIsLowQualityChrome && isAutoSiteIconUpgradeProbed(cacheKey)) {
       setShowAutoTextPlaceholder(false);
       return;
     }
 
     const targets = selectAutoSiteIconUpgradeCandidates(candidates, {
-      limit: surface ? AUTO_ICON_UPGRADE_PROBE_LIMIT : AUTO_ICON_FALLBACK_PROBE_LIMIT,
-      currentSrc: surface,
+      limit: surface && !surfaceIsLowQualityChrome
+        ? AUTO_ICON_UPGRADE_PROBE_LIMIT
+        : AUTO_ICON_FALLBACK_PROBE_LIMIT,
+      // Undefined threshold lets a low quality Chrome placeholder compete with
+      // favicon.ico, which is normally ranked below Chrome.
+      currentSrc: surfaceIsLowQualityChrome ? undefined : surface,
       exclude: failedAutoIconSrcs,
     });
 
@@ -460,7 +489,9 @@ export const SiteIcon = React.memo(function SiteIcon({
 
     const probe = probeAutoIconCandidates(targets, {
       staggerMs: AUTO_ICON_PROBE_STAGGER_MS,
-      deadlineMs: surface ? AUTO_ICON_UPGRADE_DEADLINE_MS : AUTO_ICON_FALLBACK_DEADLINE_MS,
+      deadlineMs: surface && !surfaceIsLowQualityChrome
+        ? AUTO_ICON_UPGRADE_DEADLINE_MS
+        : AUTO_ICON_FALLBACK_DEADLINE_MS,
     });
 
     void (async () => {
@@ -472,16 +503,22 @@ export const SiteIcon = React.memo(function SiteIcon({
       if (outcome.src) {
         if (isCacheableAutoSiteIconSrc(outcome.src)) {
           setCachedAutoSiteIconSrc(cacheKey, outcome.src);
+          if (!isHighResolutionAutoSiteIconSrc(outcome.src)) {
+            markAutoSiteIconUpgradeProbed(cacheKey);
+          }
         }
-        markAutoSiteIconUpgradeProbed(cacheKey);
         setShowAutoTextPlaceholder(false);
         setResolvedAutoIconSrc(outcome.src);
         return;
       }
 
       // Only remember the miss when the ladder actually finished. A deadline
-      // hit usually means a slow network, so retry on the next render.
-      if (outcome.completed) markAutoSiteIconUpgradeProbed(cacheKey);
+      // hit usually means a slow network, so retry on the next render. A low
+      // quality Chrome placeholder is kept but not treated as "nothing better
+      // exists", so the ico ladder can run again later.
+      if (outcome.completed && !surfaceIsLowQualityChrome) {
+        markAutoSiteIconUpgradeProbed(cacheKey);
+      }
       setShowAutoTextPlaceholder(!surface);
     })();
 
@@ -493,10 +530,12 @@ export const SiteIcon = React.memo(function SiteIcon({
   }, [
     cacheKey,
     candidates,
+    chromeQuickIsLowQuality,
     chromeQuickSrc,
     failedAutoIconSrcs,
     quickFailed,
     shouldResolveAutoIcon,
+    siteIconSettings.useThirdPartyIconServices,
   ]);
 
   useEffect(() => {
@@ -614,9 +653,14 @@ export const SiteIcon = React.memo(function SiteIcon({
             return;
           }
 
+          setChromeQuickNaturalSize({
+            width: image.naturalWidth,
+            height: image.naturalHeight,
+          });
           setQuickLoaded(true);
         }}
         onError={() => {
+          setChromeQuickNaturalSize(null);
           setQuickLoaded(true);
           setQuickFailed(true);
           setShowAutoTextPlaceholder(true);

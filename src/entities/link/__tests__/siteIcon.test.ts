@@ -6,10 +6,12 @@ import {
   clearCachedAutoSiteIconSrc,
   getAutoSiteIconCacheKey,
   getCachedAutoSiteIconSrc,
+  invalidateAutoSiteIconProbes,
   isAutoSiteIconUpgradeProbed,
   isCacheableAutoSiteIconSrc,
   isHighResolutionAutoSiteIconSrc,
   isSelectableResolvedAutoSiteIconImage,
+  isThirdPartyAutoSiteIconSrc,
   isUsableAutoSiteIconImage,
   getAutoSiteIconSourcePriority,
   markAutoSiteIconUpgradeProbed,
@@ -27,6 +29,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 function stubChromeFaviconRuntime() {
@@ -212,12 +215,16 @@ describe("siteIcon", () => {
   it("normalizes malformed site icon settings back to privacy-safe defaults", () => {
     expect(
       normalizeSiteIconSettings({ useThirdPartyIconServices: "true" as unknown as boolean }),
-    ).toEqual({ useThirdPartyIconServices: true });
+    ).toEqual({ useThirdPartyIconServices: false });
   });
 
   it("does not mark generic fallback services as cacheable successes", () => {
-    expect(isCacheableAutoSiteIconSrc("https://favicon.im/github.com?larger=true&throw-error-on-404=true")).toBe(true);
+    expect(isCacheableAutoSiteIconSrc("https://favicon.im/github.com?larger=true&throw-error-on-404=true")).toBe(false);
     expect(isCacheableAutoSiteIconSrc("https://github.com/favicon.ico")).toBe(true);
+    expect(isCacheableAutoSiteIconSrc("https://github.com/favicon.svg")).toBe(true);
+    expect(
+      isCacheableAutoSiteIconSrc("https://xintab-site-catalog.pages.dev/v1/icons/github.svg"),
+    ).toBe(true);
     expect(isCacheableAutoSiteIconSrc("https://www.google.com/s2/favicons?domain=github.com&sz=128")).toBe(false);
     expect(isCacheableAutoSiteIconSrc("https://icons.duckduckgo.com/ip3/github.com.ico")).toBe(false);
     expect(isCacheableAutoSiteIconSrc("https://cdn.simpleicons.org/github")).toBe(false);
@@ -226,6 +233,14 @@ describe("siteIcon", () => {
         "chrome-extension://test-extension/_favicon/?pageUrl=https%3A%2F%2Fgithub.com%2F&size=128",
       ),
     ).toBe(false);
+  });
+
+  it("classifies aggregate services as third-party sources", () => {
+    expect(isThirdPartyAutoSiteIconSrc("https://www.google.com/s2/favicons?domain=github.com&sz=128")).toBe(true);
+    expect(isThirdPartyAutoSiteIconSrc("https://icons.duckduckgo.com/ip3/github.com.ico")).toBe(true);
+    expect(isThirdPartyAutoSiteIconSrc("https://favicon.im/github.com")).toBe(true);
+    expect(isThirdPartyAutoSiteIconSrc("https://cdn.simpleicons.org/github")).toBe(true);
+    expect(isThirdPartyAutoSiteIconSrc("https://github.com/favicon.svg")).toBe(false);
   });
 
   it("orders icon sources by quality priority", () => {
@@ -301,6 +316,12 @@ describe("siteIcon", () => {
     expect(isUsableAutoSiteIconImage(15, 15)).toBe(false);
     expect(isUsableAutoSiteIconImage(16, 16)).toBe(true);
     expect(isUsableAutoSiteIconImage(32, 32)).toBe(true);
+    expect(isUsableAutoSiteIconImage(16, 16, "https://github.com/favicon.ico")).toBe(true);
+    expect(
+      isUsableAutoSiteIconImage(16, 16, "https://www.google.com/s2/favicons?domain=github.com&sz=128"),
+    ).toBe(false);
+    expect(isUsableAutoSiteIconImage(31, 31, "https://favicon.im/github.com")).toBe(false);
+    expect(isUsableAutoSiteIconImage(32, 32, "https://icons.duckduckgo.com/ip3/github.com.ico")).toBe(true);
   });
 
   it("rejects Google S2 default fallback icons from user-selectable candidates", () => {
@@ -366,28 +387,44 @@ describe("siteIcon", () => {
     });
   });
 
-  it("uses normalized hostname as the cache key", () => {
+  it("uses normalized host including a non-default port as the cache key", () => {
     expect(getAutoSiteIconCacheKey("https://www.github.com/openai")).toBe("github.com");
+    expect(getAutoSiteIconCacheKey("https://example.com:8443/app")).toBe("example.com:8443");
     expect(getAutoSiteIconCacheKey("not a url")).toBe("not a url");
   });
 
-  it("persists successful icon sources in the local cache", () => {
+  it("persists successful first-party icon sources in the local cache", () => {
     expect(getCachedAutoSiteIconSrc("github.com")).toBeUndefined();
 
-    setCachedAutoSiteIconSrc("github.com", "https://www.google.com/s2/favicons?domain=github.com&sz=64");
+    setCachedAutoSiteIconSrc("github.com", "https://github.com/favicon.svg");
 
-    expect(getCachedAutoSiteIconSrc("github.com")).toBe(
+    expect(getCachedAutoSiteIconSrc("github.com")).toBe("https://github.com/favicon.svg");
+  });
+
+  it("does not cache aggregate third-party sources", () => {
+    setCachedAutoSiteIconSrc(
+      "github.com",
       "https://www.google.com/s2/favicons?domain=github.com&sz=64",
     );
+    setCachedAutoSiteIconSrc("github.com", "https://favicon.im/github.com");
+
+    expect(getCachedAutoSiteIconSrc("github.com")).toBeUndefined();
   });
 
   it("allows refreshing cached source when a better source is found", () => {
-    setCachedAutoSiteIconSrc("github.com", "https://icons.duckduckgo.com/ip3/github.com.ico");
-    setCachedAutoSiteIconSrc("github.com", "https://github.com/favicon.ico");
+    setCachedAutoSiteIconSrc("github.com", "https://github.com/favicon-32x32.png");
+    setCachedAutoSiteIconSrc("github.com", "https://github.com/favicon.svg");
 
     expect(getCachedAutoSiteIconSrc("github.com")).toBe(
-      "https://github.com/favicon.ico",
+      "https://github.com/favicon.svg",
     );
+  });
+
+  it("keeps the better cached source when a lower quality source arrives later", () => {
+    setCachedAutoSiteIconSrc("github.com", "https://github.com/favicon.svg");
+    setCachedAutoSiteIconSrc("github.com", "https://github.com/favicon.ico");
+
+    expect(getCachedAutoSiteIconSrc("github.com")).toBe("https://github.com/favicon.svg");
   });
 
   it("remembers that the upgrade probe already ran for a host", () => {
@@ -413,13 +450,65 @@ describe("siteIcon", () => {
     expect(isAutoSiteIconUpgradeProbed("github.com")).toBe(true);
   });
 
-  it("persists both the source and the probe marker in one entry", () => {
+  it("persists source metadata in the v5 cache entry", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+
     setCachedAutoSiteIconSrc("persisted.example", "https://persisted.example/favicon.svg");
 
-    const raw = JSON.parse(localStorage.getItem("xintab:auto-site-icon-cache:v4") ?? "{}");
+    const raw = JSON.parse(localStorage.getItem("xintab:auto-site-icon-cache:v5") ?? "{}");
     expect(raw["persisted.example"]).toEqual({
       src: "https://persisted.example/favicon.svg",
-      probed: true,
+      source: "site",
+      srcCheckedAt: Date.now(),
     });
+  });
+
+  it("expires successful cache entries after seven days", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+    setCachedAutoSiteIconSrc("ttl.example", "https://ttl.example/favicon.svg");
+
+    vi.setSystemTime(new Date("2026-01-07T23:59:59.999Z"));
+    expect(getCachedAutoSiteIconSrc("ttl.example")).toBe("https://ttl.example/favicon.svg");
+
+    vi.setSystemTime(new Date("2026-01-08T00:00:00.001Z"));
+    expect(getCachedAutoSiteIconSrc("ttl.example")).toBeUndefined();
+  });
+
+  it("expires negative probe results after ten minutes", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+    markAutoSiteIconUpgradeProbed("negative.example");
+
+    vi.setSystemTime(new Date("2026-01-01T00:09:59.999Z"));
+    expect(isAutoSiteIconUpgradeProbed("negative.example")).toBe(true);
+
+    vi.setSystemTime(new Date("2026-01-01T00:10:00.001Z"));
+    expect(isAutoSiteIconUpgradeProbed("negative.example")).toBe(false);
+  });
+
+  it("can invalidate negative probes after a settings or catalog change", () => {
+    setCachedAutoSiteIconSrc("probe.example", "https://probe.example/favicon.ico");
+    markAutoSiteIconUpgradeProbed("probe.example");
+    expect(isAutoSiteIconUpgradeProbed("probe.example")).toBe(true);
+
+    invalidateAutoSiteIconProbes("probe.example");
+    expect(isAutoSiteIconUpgradeProbed("probe.example")).toBe(false);
+  });
+
+  it("invalidates a negative probe when a curated icon is registered", () => {
+    setCachedAutoSiteIconSrc("curated.example", "https://curated.example/favicon.ico");
+    markAutoSiteIconUpgradeProbed("curated.example");
+    expect(isAutoSiteIconUpgradeProbed("curated.example")).toBe(true);
+
+    registerCuratedSiteIconCandidates([
+      {
+        url: "https://curated.example",
+        iconUrl: "https://xintab-site-catalog.pages.dev/v1/icons/curated.svg",
+      },
+    ]);
+
+    expect(isAutoSiteIconUpgradeProbed("curated.example")).toBe(false);
   });
 });

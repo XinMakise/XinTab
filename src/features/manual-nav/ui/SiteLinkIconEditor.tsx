@@ -182,7 +182,7 @@ export function SiteLinkIconEditor({
   }, []);
 
   useEffect(() => {
-    if (mode !== "auto" || !siteIconSettings.useThirdPartyIconServices || autoIconCandidatesToValidate.length === 0) {
+    if (mode !== "auto" || autoIconCandidatesToValidate.length === 0) {
       clearValidatedAutoIconCandidates(setValidatedAutoIconCandidates, setValidatingAutoIconCandidates);
       return;
     }
@@ -200,7 +200,7 @@ export function SiteLinkIconEditor({
     return () => {
       cancelled = true;
     };
-  }, [autoIconCandidatesToValidate, mode, siteIconSettings.useThirdPartyIconServices]);
+  }, [autoIconCandidatesToValidate, mode]);
 
   const switchMode = (nextMode: IconMode) => {
     if (nextMode === "auto") {
@@ -279,36 +279,33 @@ export function SiteLinkIconEditor({
 
       {mode === "auto" && (
         <div className="space-y-2">
-          {siteIconSettings.useThirdPartyIconServices ? (
-            <>
-              <div className="text-xs text-muted-foreground">自动图标候选</div>
-              {validatingAutoIconCandidates ? (
-                <div className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
-                  正在获取可用图标...
-                </div>
-              ) : validatedAutoIconCandidates.length > 0 ? (
-                <div className="grid grid-cols-2 gap-2">
-                  {validatedAutoIconCandidates.map((candidate) => (
-                    <AutoIconCandidateButton
-                      key={candidate}
-                      url={candidate}
-                      selected={normalizedValue?.type === "image" && normalizedValue.url === candidate}
-                      onSelect={() => onChange({ type: "image", url: candidate })}
-                      onInvalid={() =>
-                        setValidatedAutoIconCandidates((current) => current.filter((item) => item !== candidate))
-                      }
-                    />
-                  ))}
-                </div>
-              ) : (
-                <div className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
-                  当前网址暂无可保存的自动图标候选。
-                </div>
-              )}
-            </>
+          <div className="text-xs text-muted-foreground">自动图标候选</div>
+          {!siteIconSettings.useThirdPartyIconServices ? (
+            <p className="text-xs text-muted-foreground">
+              已关闭外部图标服务，仍可使用网站自身或精选图标；开启后可选择更多来源。
+            </p>
+          ) : null}
+          {validatingAutoIconCandidates ? (
+            <div className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+              正在获取可用图标...
+            </div>
+          ) : validatedAutoIconCandidates.length > 0 ? (
+            <div className="grid grid-cols-2 gap-2">
+              {validatedAutoIconCandidates.map((candidate) => (
+                <AutoIconCandidateButton
+                  key={candidate}
+                  url={candidate}
+                  selected={normalizedValue?.type === "image" && normalizedValue.url === candidate}
+                  onSelect={() => onChange({ type: "image", url: candidate })}
+                  onInvalid={() =>
+                    setValidatedAutoIconCandidates((current) => current.filter((item) => item !== candidate))
+                  }
+                />
+              ))}
+            </div>
           ) : (
             <div className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
-              在设置中开启外部图标服务后，可从多个来源选择并固定图标。
+              当前网址暂无可保存的自动图标候选。
             </div>
           )}
         </div>

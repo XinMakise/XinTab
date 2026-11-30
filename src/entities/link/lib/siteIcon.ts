@@ -1,11 +1,15 @@
 import { normalizeSiteUrl } from "./siteLinks";
 import { getHostVariants, getRegistrableDomain, normalizeComparableHost } from "./siteHost";
 
-const AUTO_SITE_ICON_CACHE_KEY = "xintab:auto-site-icon-cache:v4";
+const AUTO_SITE_ICON_CACHE_KEY = "xintab:auto-site-icon-cache:v5";
 const CURATED_SITE_ICON_CACHE_KEY = "xintab:curated-site-icon-cache:v1";
+const CURATED_SITE_ICON_HOST = "xintab-site-catalog.pages.dev";
 const MAX_AUTO_SITE_ICON_CACHE_SIZE = 200;
 const MAX_CURATED_SITE_ICON_CACHE_SIZE = 500;
 const MIN_USABLE_AUTO_ICON_SIZE = 16;
+const MIN_USABLE_THIRD_PARTY_ICON_SIZE = 32;
+const AUTO_SITE_ICON_SUCCESS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const AUTO_SITE_ICON_NEGATIVE_TTL_MS = 10 * 60 * 1000;
 
 // Chrome's `_favicon` endpoint scales whatever bitmap it has cached into the
 // requested size, so the size caps quality instead of improving it. Ask for the
@@ -43,11 +47,16 @@ const SITE_ICON_PRIORITY = {
 
 const HIGH_RESOLUTION_PRIORITY_THRESHOLD = SITE_ICON_PRIORITY.chrome;
 
+export type AutoSiteIconSource = "curated" | "site" | "chrome" | "third-party" | "unknown";
+
 type AutoSiteIconCacheEntry = {
   /** Best icon source resolved so far for this host. */
   src?: string;
-  /** Whether the high resolution upgrade probe already ran for this host. */
-  probed?: boolean;
+  source?: AutoSiteIconSource;
+  /** When `src` last loaded successfully; success TTL is 7 days. */
+  srcCheckedAt?: number;
+  /** When the full upgrade ladder last finished without a better source; 10 min TTL. */
+  probedAt?: number;
 };
 
 const autoSiteIconCache = new Map<string, AutoSiteIconCacheEntry>();
@@ -128,7 +137,9 @@ function isPrivateSiteHost(host: string): boolean {
     normalizedHost.endsWith(".localhost") ||
     normalizedHost.endsWith(".local") ||
     normalizedHost.endsWith(".lan") ||
-    normalizedHost.endsWith(".internal")
+    normalizedHost.endsWith(".internal") ||
+    normalizedHost === "home.arpa" ||
+    normalizedHost.endsWith(".home.arpa")
   ) {
     return true;
   }
@@ -287,6 +298,30 @@ function isChromeFaviconUrl(parsed: URL): boolean {
   return parsed.protocol === "chrome-extension:" && parsed.pathname === "/_favicon/";
 }
 
+export function getAutoSiteIconSource(src: string): AutoSiteIconSource {
+  try {
+    const parsed = new URL(src);
+    if (parsed.hostname === CURATED_SITE_ICON_HOST) return "curated";
+    if (isChromeFaviconUrl(parsed)) return "chrome";
+    if (
+      isGoogleFaviconCandidate(parsed) ||
+      parsed.hostname === "icons.duckduckgo.com" ||
+      parsed.hostname === "favicon.im" ||
+      parsed.hostname === "cdn.simpleicons.org"
+    ) {
+      return "third-party";
+    }
+    if (isSiteOwnIconCandidate(parsed)) return "site";
+    return "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+export function isThirdPartyAutoSiteIconSrc(src: string): boolean {
+  return getAutoSiteIconSource(src) === "third-party";
+}
+
 /**
  * Picks the subset of candidates worth probing next.
  *
@@ -387,19 +422,23 @@ function hydrateAutoSiteIconCache() {
     if (!parsed || typeof parsed !== "object") return;
 
     for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-      if (typeof key !== "string") continue;
-
-      if (typeof value === "string") {
-        autoSiteIconCache.set(key, { src: value, probed: true });
-        continue;
-      }
-
-      if (!value || typeof value !== "object") continue;
+      if (typeof key !== "string" || !value || typeof value !== "object") continue;
 
       const entry = value as AutoSiteIconCacheEntry;
+      const src = typeof entry.src === "string" ? entry.src : undefined;
+      if (src && !isCacheableAutoSiteIconSrc(src)) continue;
+
       autoSiteIconCache.set(key, {
-        src: typeof entry.src === "string" ? entry.src : undefined,
-        probed: entry.probed === true,
+        src,
+        source: src ? getAutoSiteIconSource(src) : undefined,
+        srcCheckedAt:
+          typeof entry.srcCheckedAt === "number" && Number.isFinite(entry.srcCheckedAt)
+            ? entry.srcCheckedAt
+            : 0,
+        probedAt:
+          typeof entry.probedAt === "number" && Number.isFinite(entry.probedAt)
+            ? entry.probedAt
+            : 0,
       });
     }
   } catch {
@@ -424,7 +463,9 @@ function persistAutoSiteIconCache() {
 export function getAutoSiteIconCacheKey(url: string): string {
   const parsed = parseSiteUrl(url);
   if (!parsed) return url.trim().toLowerCase();
-  return normalizeComparableHost(parsed.hostname);
+  // `host` keeps a non-default port, so two local services on the same host do
+  // not share an icon entry. `normalizeComparableHost` strips www/trailing dot.
+  return normalizeComparableHost(parsed.host);
 }
 
 export type BuildAutoSiteIconCandidatesOptions = {
@@ -480,17 +521,11 @@ export function buildAutoSiteIconCandidates(
 export function isUsableAutoSiteIconImage(width: number, height: number, src?: string): boolean {
   if (width < MIN_USABLE_AUTO_ICON_SIZE || height < MIN_USABLE_AUTO_ICON_SIZE) return false;
 
-  // Google returns a small generic favicon when no real site icon is available.
-  // Treat that result as a miss so the resolver can continue to the next source.
-  if (src) {
-    try {
-      const parsed = new URL(src);
-      if (isGoogleFaviconCandidate(parsed)) {
-        return width > MIN_USABLE_AUTO_ICON_SIZE && height > MIN_USABLE_AUTO_ICON_SIZE;
-      }
-    } catch {
-      return false;
-    }
+  // Aggregate services return a tiny generic placeholder when they have no
+  // real icon. Treat that as a miss so the resolver can continue; a site's own
+  // 16px favicon is still allowed.
+  if (src && isThirdPartyAutoSiteIconSrc(src)) {
+    return width >= MIN_USABLE_THIRD_PARTY_ICON_SIZE && height >= MIN_USABLE_THIRD_PARTY_ICON_SIZE;
   }
 
   return true;
@@ -506,18 +541,7 @@ export function isSelectableAutoSiteIconCandidate(src: string): boolean {
 }
 
 export function isSelectableResolvedAutoSiteIconImage(src: string, width: number, height: number): boolean {
-  if (!isSelectableAutoSiteIconCandidate(src)) return false;
-  if (!isUsableAutoSiteIconImage(width, height, src)) return false;
-
-  try {
-    const parsed = new URL(src);
-    if (parsed.hostname === "www.google.com" && parsed.pathname === "/s2/favicons") {
-      return width > MIN_USABLE_AUTO_ICON_SIZE && height > MIN_USABLE_AUTO_ICON_SIZE;
-    }
-    return true;
-  } catch {
-    return false;
-  }
+  return isSelectableAutoSiteIconCandidate(src) && isUsableAutoSiteIconImage(width, height, src);
 }
 
 export function getAutoSiteIconCandidateDedupKey(src: string): string {
@@ -527,7 +551,7 @@ export function getAutoSiteIconCandidateDedupKey(src: string): string {
     if (parsed.hostname === "icons.duckduckgo.com") return "source:duckduckgo";
     if (parsed.hostname === "favicon.im") return "source:favicon.im";
     if (parsed.hostname === "cdn.simpleicons.org") return "source:simple-icons";
-    if (parsed.hostname === "xintab-site-catalog.pages.dev") return "source:curated";
+    if (parsed.hostname === CURATED_SITE_ICON_HOST) return "source:curated";
     if (isSiteOwnIconCandidate(parsed)) {
       return "source:site";
     }
@@ -541,7 +565,7 @@ export function getAutoSiteIconSourceLabel(src: string): string {
   try {
     const parsed = new URL(src);
     if (parsed.protocol === "chrome-extension:" && parsed.pathname === "/_favicon/") return "Chrome";
-    if (parsed.hostname === "xintab-site-catalog.pages.dev") return "精选";
+    if (parsed.hostname === CURATED_SITE_ICON_HOST) return "精选";
     if (isGoogleFaviconCandidate(parsed)) return "Google";
     if (parsed.hostname === "icons.duckduckgo.com") return "DuckDuckGo";
     if (parsed.hostname === "favicon.im") return "Favicon.im";
@@ -569,6 +593,7 @@ export function registerCuratedSiteIconCandidates(
     if (curatedSiteIconCache.get(cacheKey) === item.iconUrl) continue;
 
     curatedSiteIconCache.set(cacheKey, item.iconUrl);
+    invalidateAutoSiteIconProbes(cacheKey);
     changed = true;
   }
 
@@ -589,22 +614,14 @@ export function clearCuratedSiteIconCandidates() {
 }
 
 export function isCacheableAutoSiteIconSrc(src: string): boolean {
-  try {
-    const parsed = new URL(src);
-    if (parsed.protocol === "chrome-extension:" && parsed.pathname === "/_favicon/") return false;
-    if (parsed.hostname === "cdn.simpleicons.org") return false;
-    if (isGoogleFaviconCandidate(parsed)) return false;
-    if (parsed.hostname === "icons.duckduckgo.com") return false;
-    return true;
-  } catch {
-    return false;
-  }
+  const source = getAutoSiteIconSource(src);
+  return source === "curated" || source === "site";
 }
 
 export function getAutoSiteIconSourcePriority(src: string): number {
   try {
     const parsed = new URL(src);
-    if (parsed.hostname === "xintab-site-catalog.pages.dev") return SITE_ICON_PRIORITY.curated;
+    if (parsed.hostname === CURATED_SITE_ICON_HOST) return SITE_ICON_PRIORITY.curated;
     if (isSiteOwnIconCandidate(parsed)) {
       return getSiteIconPathPriority(parsed.pathname) ?? SITE_ICON_PRIORITY.unknown;
     }
@@ -621,18 +638,48 @@ export function getAutoSiteIconSourcePriority(src: string): number {
   }
 }
 
+function isFreshCacheTimestamp(timestamp: number | undefined, ttlMs: number): boolean {
+  return typeof timestamp === "number" && timestamp > 0 && Date.now() - timestamp < ttlMs;
+}
+
 export function getCachedAutoSiteIconSrc(cacheKey: string): string | undefined {
   hydrateAutoSiteIconCache();
-  return autoSiteIconCache.get(cacheKey)?.src;
+  const cached = autoSiteIconCache.get(cacheKey);
+  if (!cached?.src) return undefined;
+
+  if (
+    !isFreshCacheTimestamp(cached.srcCheckedAt, AUTO_SITE_ICON_SUCCESS_TTL_MS)
+    || !isCacheableAutoSiteIconSrc(cached.src)
+  ) {
+    autoSiteIconCache.delete(cacheKey);
+    return undefined;
+  }
+
+  // Reading is a use: keep the entry as the most recent one for LRU eviction.
+  autoSiteIconCache.delete(cacheKey);
+  autoSiteIconCache.set(cacheKey, cached);
+  return cached.src;
 }
 
 /**
- * True when the high resolution upgrade probe already ran for this host and
- * found nothing better, so the next render can skip the extra requests.
+ * True when the next render can skip upgrade probes: either a fresh high
+ * resolution source is already cached (7 day TTL), or the full ladder recently
+ * finished without finding a better source (10 minute negative cache).
  */
 export function isAutoSiteIconUpgradeProbed(cacheKey: string): boolean {
   hydrateAutoSiteIconCache();
-  return autoSiteIconCache.get(cacheKey)?.probed === true;
+  const cached = autoSiteIconCache.get(cacheKey);
+  if (!cached) return false;
+
+  if (
+    cached.src
+    && isFreshCacheTimestamp(cached.srcCheckedAt, AUTO_SITE_ICON_SUCCESS_TTL_MS)
+    && isHighResolutionAutoSiteIconSrc(cached.src)
+  ) {
+    return true;
+  }
+
+  return isFreshCacheTimestamp(cached.probedAt, AUTO_SITE_ICON_NEGATIVE_TTL_MS);
 }
 
 function touchAutoSiteIconCacheEntry(
@@ -640,7 +687,15 @@ function touchAutoSiteIconCacheEntry(
   next: AutoSiteIconCacheEntry,
 ): boolean {
   const cached = autoSiteIconCache.get(cacheKey);
-  if (cached && cached.src === next.src && cached.probed === next.probed) return false;
+  if (
+    cached
+    && cached.src === next.src
+    && cached.source === next.source
+    && cached.srcCheckedAt === next.srcCheckedAt
+    && cached.probedAt === next.probedAt
+  ) {
+    return false;
+  }
 
   // Re-insert so the insertion order keeps the most recently used entries last.
   autoSiteIconCache.delete(cacheKey);
@@ -659,14 +714,18 @@ export function markAutoSiteIconUpgradeProbed(cacheKey: string) {
   hydrateAutoSiteIconCache();
 
   const cached = autoSiteIconCache.get(cacheKey);
-  if (cached?.probed === true) return;
-  if (!cached) {
-    touchAutoSiteIconCacheEntry(cacheKey, { probed: true });
-    persistAutoSiteIconCache();
+  if (
+    isFreshCacheTimestamp(cached?.probedAt, AUTO_SITE_ICON_NEGATIVE_TTL_MS)
+    && cached?.src === undefined
+  ) {
     return;
   }
 
-  touchAutoSiteIconCacheEntry(cacheKey, { ...cached, probed: true });
+  const next: AutoSiteIconCacheEntry = {
+    ...(cached ?? {}),
+    probedAt: Date.now(),
+  };
+  if (!touchAutoSiteIconCacheEntry(cacheKey, next)) return;
   persistAutoSiteIconCache();
 }
 
@@ -684,13 +743,41 @@ export function clearCachedAutoSiteIconSrc(cacheKey?: string) {
 
 export function setCachedAutoSiteIconSrc(cacheKey: string, src: string) {
   hydrateAutoSiteIconCache();
+  if (!isCacheableAutoSiteIconSrc(src)) return;
 
-  // A high resolution source is the best this host can offer, so the probe is
-  // done. A low resolution one keeps `probed: false` until the caller confirms
-  // the whole ladder already ran, so a later render may still find better.
-  if (!touchAutoSiteIconCacheEntry(cacheKey, { src, probed: isHighResolutionAutoSiteIconSrc(src) })) {
-    return;
+  const cached = autoSiteIconCache.get(cacheKey);
+  if (cached?.src && isFreshCacheTimestamp(cached.srcCheckedAt, AUTO_SITE_ICON_SUCCESS_TTL_MS)) {
+    // Never let a slower, lower quality probe overwrite the best source found
+    // by another card for the same host.
+    if (getAutoSiteIconSourcePriority(src) > getAutoSiteIconSourcePriority(cached.src)) {
+      return;
+    }
   }
 
+  const next: AutoSiteIconCacheEntry = {
+    src,
+    source: getAutoSiteIconSource(src),
+    srcCheckedAt: Date.now(),
+    probedAt: undefined,
+  };
+  if (!touchAutoSiteIconCacheEntry(cacheKey, next)) return;
   persistAutoSiteIconCache();
+}
+
+/** Clears negative probe markers after a settings/catalog change. */
+export function invalidateAutoSiteIconProbes(cacheKey?: string) {
+  hydrateAutoSiteIconCache();
+
+  let changed = false;
+  const keys = cacheKey ? [cacheKey] : Array.from(autoSiteIconCache.keys());
+  for (const key of keys) {
+    const cached = autoSiteIconCache.get(key);
+    if (!cached || cached.probedAt === undefined) continue;
+
+    autoSiteIconCache.delete(key);
+    autoSiteIconCache.set(key, { ...cached, probedAt: undefined });
+    changed = true;
+  }
+
+  if (changed) persistAutoSiteIconCache();
 }

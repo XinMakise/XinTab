@@ -266,14 +266,8 @@ describe("SiteIcon", () => {
     });
   });
 
-  it("prefers higher priority successful sources over cached simple icons", async () => {
-    vi.unstubAllGlobals();
-    vi.stubGlobal("Image", vi.fn(() => {
-      const image = new FakeImage();
-      loadedImages.push(image);
-      return image;
-    }));
-    setCachedAutoSiteIconSrc("github.com", "https://cdn.simpleicons.org/github");
+  it("upgrades a cached low quality site icon to a higher priority source", async () => {
+    setCachedAutoSiteIconSrc("github.com", "https://github.com/favicon.ico");
 
     render(<SiteIcon url="https://github.com" title="GitHub" />);
 
@@ -281,17 +275,71 @@ describe("SiteIcon", () => {
     resolveImage(loadedImages[0]!);
 
     const icon = await screen.findByRole("img", { name: "GitHub 图标" });
-    expect(icon).not.toHaveAttribute("src", "https://cdn.simpleicons.org/github");
+    expect(icon).toHaveAttribute("src", loadedImages[0]!.src);
+    expect(icon).not.toHaveAttribute("src", "https://github.com/favicon.ico");
   });
 
-  it("does not preload third-party icon services unless the privacy setting is enabled", async () => {
-    setCachedAutoSiteIconSrc("github.com", "https://cdn.simpleicons.org/github");
-
-    render(<SiteIcon url="https://github.com" title="GitHub" />);
+  it("does not request or render third-party icon services unless the privacy setting is enabled", async () => {
+    const { unmount } = render(<SiteIcon url="https://github.com" title="GitHub" />);
 
     await waitFor(() => expect(loadedImages.length).toBeGreaterThan(0));
 
-    expect(loadedImages.map((image) => image.src)).not.toContain("https://cdn.simpleicons.org/github");
+    expect(loadedImages.some((image) => image.src.includes("simpleicons.org"))).toBe(false);
+    expect(loadedImages.some((image) => image.src.includes("google.com/s2"))).toBe(false);
+    expect(
+      document.querySelector(
+        'img[src*="simpleicons.org"], img[src*="google.com/s2"], img[src*="duckduckgo.com"], img[src*="favicon.im"]',
+      ),
+    ).toBeNull();
+    unmount();
+  });
+
+  it("starts third-party probes after the setting is enabled at runtime", async () => {
+    const { unmount } = render(<SiteIcon url="https://runtime.test" title="Runtime" />);
+
+    await waitFor(() => expect(loadedImages.length).toBeGreaterThan(0));
+    expect(loadedImages.some((image) => image.src.includes("google.com/s2"))).toBe(false);
+
+    act(() => {
+      applySiteIconSettings({ useThirdPartyIconServices: true });
+    });
+
+    await waitFor(
+      () => expect(loadedImages.some((image) => image.src.includes("google.com/s2"))).toBe(true),
+      { timeout: 5000 },
+    );
+    unmount();
+  });
+
+  it("probes favicon.ico when Chrome only returns a 16px placeholder", async () => {
+    stubChromeFaviconRuntime();
+
+    const { unmount } = render(<SiteIcon url="https://ico-only.example.com" title="Ico" />);
+    const chromeIcon = screen.getByRole("img", { name: "Ico 图标" });
+    Object.defineProperties(chromeIcon, {
+      naturalWidth: { configurable: true, value: 16 },
+      naturalHeight: { configurable: true, value: 16 },
+    });
+    fireEvent.load(chromeIcon);
+
+    await waitFor(
+      () => expect(loadedImages.some((image) => image.src === "https://ico-only.example.com/favicon.ico")).toBe(true),
+      { timeout: 5000 },
+    );
+
+    const icoImage = loadedImages.find(
+      (image) => image.src === "https://ico-only.example.com/favicon.ico",
+    )!;
+    for (const image of loadedImages) {
+      if (image === icoImage) continue;
+      act(() => image.onerror?.());
+    }
+    resolveImage(icoImage, 32, 32);
+
+    await waitFor(() => {
+      expect(screen.getByRole("img", { name: "Ico 图标" })).toHaveAttribute("src", icoImage.src);
+    });
+    unmount();
   });
 
   it("uses a single character for the automatic text placeholder", async () => {

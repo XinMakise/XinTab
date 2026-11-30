@@ -1,5 +1,7 @@
 import { storage } from "@/shared/browser/storage";
 
+import { invalidateAutoSiteIconProbes } from "./siteIcon";
+
 export const SITE_ICON_SETTINGS_KEY = "site_icon_settings_v1";
 
 export type SiteIconSettings = {
@@ -7,7 +9,7 @@ export type SiteIconSettings = {
 };
 
 const DEFAULT_SITE_ICON_SETTINGS: SiteIconSettings = {
-  useThirdPartyIconServices: true,
+  useThirdPartyIconServices: false,
 };
 
 let currentSiteIconSettings = DEFAULT_SITE_ICON_SETTINGS;
@@ -83,10 +85,17 @@ export async function persistSiteIconSettings(
   next: Partial<SiteIconSettings> | SiteIconSettings,
 ): Promise<SiteIconSettings> {
   const normalized = normalizeSiteIconSettings(next);
+  const previous = currentSiteIconSettings;
   const revision = ++siteIconSettingsRevision;
   siteIconSettingsHydrated = true;
   loadSiteIconSettingsPromise = null;
   updateCurrentSiteIconSettings(normalized);
+
+  if (previous.useThirdPartyIconServices !== normalized.useThirdPartyIconServices) {
+    // A negative probe made while third-party services were off must not hide
+    // newly allowed sources until its 10 minute TTL expires.
+    invalidateAutoSiteIconProbes();
+  }
 
   const write = siteIconSettingsWriteQueue
     .catch(() => undefined)

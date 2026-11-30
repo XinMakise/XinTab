@@ -358,7 +358,7 @@ export function SearchSettingsPanel({
                 <div className="space-y-0.5">
                   <Label>使用第三方图标服务</Label>
                   <p className="text-xs text-muted-foreground">
-                    允许使用 Google、DuckDuckGo、Simple Icons、favicon.im 补全站点图标
+                    默认关闭。开启后允许使用 Google、DuckDuckGo、Simple Icons、favicon.im 补全站点图标
                   </p>
                 </div>
                 <Switch

@@ -8,6 +8,10 @@ import {
 } from "@/entities/link";
 import { SiteLinkIconEditor } from "@/features/manual-nav/ui/SiteLinkIconEditor";
 
+vi.mock("@/shared/ui/links/SiteIcon", () => ({
+  SiteIcon: () => null,
+}));
+
 class FakeImage {
   onload: (() => void) | null = null;
   onerror: (() => void) | null = null;
