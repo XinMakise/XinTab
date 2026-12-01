@@ -173,6 +173,11 @@ describe("quick edit linkage", () => {
     render(<QuickEditSettingsHarness />);
 
     fireEvent.click(screen.getByRole("button", { name: "打开设置" }));
+    // Warm the lazy chunk so this linkage test does not race the dynamic
+    // import under a fully parallel test run.
+    await act(async () => {
+      await import("@/features/quick-edit/ui/QuickEditDialog");
+    });
     fireEvent.click(await screen.findByRole("button", { name: "快速编辑" }));
 
     await waitFor(() => {

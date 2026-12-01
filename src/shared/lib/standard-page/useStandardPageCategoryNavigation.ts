@@ -46,9 +46,10 @@ export function useStandardPageCategoryNavigation<T extends CategoryNavigationIt
   }, [onChange, scrollToItem]);
 
   useWheelCategorySwitch({
-    // Attach to the category bar itself; the outer container also holds the
-    // link content and must keep normal page scrolling.
-    containerRef: categoryNavRef,
+    // Wheel switching applies to both the category bar and the active link
+    // card, matching the category bar interaction. Small deltas still scroll
+    // normally; only a completed wheel step is consumed (see the hook).
+    containerRef: categoryBarRef,
     items,
     activeId,
     onChange: handleActiveItemChange,
