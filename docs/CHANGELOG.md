@@ -41,6 +41,8 @@ Format: `[version] - YYYY-MM-DD` / type: `Added` `Changed` `Fixed` `Removed`
 - 设置保存失败时补充提示；外观颜色输入改为预览 + 防抖持久化；storage 读取失败回退本地副本
 - 移除未使用的 Sonner toast 体系，并将快速编辑对话框改为按需加载
 - 升级 zod 至 4.6.7，修复生产依赖的高危内存耗尽 advisory；React Router 剩余 2 个 moderate 待 v7 升级处理
+- 升级 `react-router-dom` 至 7.18.7，修复生产依赖的 ReDoS 高危 advisory（`GHSA-x8j4-g9rr-8j87`），生产依赖审计清零；同步移除 v6 的 `v7_startTransition` / `v7_relativeSplatPath` 迁移标志（v7 已默认启用）
+- 放宽快速编辑联动用例的超时阈值，消除全量并行运行下的偶发超时
 
 ### Removed
 - 移除死代码 `useGridTemplateStyle`（其产出的 `gridStyle` 无任何消费方）

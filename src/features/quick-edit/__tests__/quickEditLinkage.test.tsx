@@ -192,6 +192,8 @@ describe("quick edit linkage", () => {
     await waitFor(() => {
       expect(screen.getByText("Docs")).toBeInTheDocument();
     });
-  });
+    // 该用例要动态 import 懒加载 chunk 并串起多段异步等待，单独运行约 2s，
+    // 但全量并行时 CPU 争用会超过默认 5s；放宽到 20s 消除偶发超时。
+  }, 20_000);
 });
 

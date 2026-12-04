@@ -214,7 +214,7 @@ describe("Bookmarks delete-category linkage", () => {
 
   it("confirms folder deletion from the Bookmarks page", async () => {
     render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <Bookmarks />
       </MemoryRouter>,
     );

@@ -188,7 +188,7 @@ describe("Smoke tests for pages", () => {
 
   it("renders the Home page without crashing", async () => {
     render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <HomePage />
       </MemoryRouter>,
     );
@@ -200,7 +200,7 @@ describe("Smoke tests for pages", () => {
 
   it("renders the Bookmarks page shell", async () => {
     render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <BookmarksPage />
       </MemoryRouter>,
     );
@@ -217,7 +217,7 @@ describe("Smoke tests for pages", () => {
     });
 
     render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <HomePage />
       </MemoryRouter>,
     );

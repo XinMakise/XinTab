@@ -8,7 +8,7 @@ const NotFoundPage = lazy(() => import("@/pages/not-found/ui/Page"));
 
 export function AppRouter() {
   return (
-    <HashRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <HashRouter>
       <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">加载中…</div>}>
         <Routes>
           <Route path="/" element={<HomePage />} />

@@ -145,7 +145,7 @@ describe("page settings linkage", () => {
 
   it("updates the Home page when settings toggle recent visits", async () => {
     render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <HomePage />
       </MemoryRouter>,
     );
@@ -165,7 +165,7 @@ describe("page settings linkage", () => {
 
   it("updates the Bookmarks page when settings switch to all layout", async () => {
     render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <BookmarksPage />
       </MemoryRouter>,
     );
