@@ -8,7 +8,16 @@ Format: `[version] - YYYY-MM-DD` / type: `Added` `Changed` `Fixed` `Removed`
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-04
+
 ### Changed
+- 新标签页视觉层级重构：顶栏由通栏实心条改为居中胶囊分段控件，把纵向空间还给搜索与链接；搜索栏升级为视觉主角（聚焦抬升、焦点环、`/` 快捷键聚焦）
+- 建立统一动效令牌与共享交互表面：链接卡片、最近访问与添加卡片在 hover 时抬升、按压时回弹，并具备一致的 focus-visible 焦点环
+- 全局支持 `prefers-reduced-motion`：系统开启"减少动态效果"时保留状态变化、去掉位移
+- 页面留白随视口分级放大（窄屏 16px → 宽屏 32px）；最近访问标题改为语义化 `<h2>`
+- 分类按钮与计数徽章改为胶囊形；添加网站卡片改为虚线边框
+- 最近访问卡片尺寸改由 `--rv-*` CSS 变量驱动，替代逐项内联计算
+- 搜索设置读取/订阅/防抖落盘抽成 `useSearchSettings`，`SearchBar` 只保留渲染与键盘交互
 - 站点图标改为按清晰度排序解析：优先使用网站自带的矢量图标与高分屏图标（`favicon.svg`、`apple-touch-icon`、`android-chrome-192/512`），再回退到 `favicon.ico` 与第三方图标服务
 - Chrome 缓存图标按图标的实际显示像素（含高分屏倍率与应用缩放）请求，不再固定 32px，高分屏下不再模糊
 - 图标探测改为按质量顺序错峰并发，单个来源超时不再阻塞后续来源；同时探测数量有并发上限
@@ -17,6 +26,8 @@ Format: `[version] - YYYY-MM-DD` / type: `Added` `Changed` `Fixed` `Removed`
 - 搜索引擎切换不再劫持普通 Tab 键，避免键盘焦点被困在搜索框
 
 ### Fixed
+- 外观面板切换"分类容器"等开关后，首页与收藏页的内容容器立即生效（此前在渲染期直接读取外观快照，未订阅更新，界面会停留在旧值）
+- 内容模型返回值保持稳定引用，修复下游 `useMemo` 因依赖对象每次渲染新建而全部失效
 - 网站从未访问过时不再被 Chrome 默认地球图标长期占位；Chrome 只返回 16px 占位图时会继续探测站点 `favicon.ico`
 - 图标渲染失败后自动降级到下一个来源，而不是停留在失败状态
 - 站点图标设置切换后立即同步到已挂载的卡片与编辑器，关闭第三方服务后不再渲染/请求第三方缓存图标
@@ -30,6 +41,11 @@ Format: `[version] - YYYY-MM-DD` / type: `Added` `Changed` `Fixed` `Removed`
 - 设置保存失败时补充提示；外观颜色输入改为预览 + 防抖持久化；storage 读取失败回退本地副本
 - 移除未使用的 Sonner toast 体系，并将快速编辑对话框改为按需加载
 - 升级 zod 至 4.6.7，修复生产依赖的高危内存耗尽 advisory；React Router 剩余 2 个 moderate 待 v7 升级处理
+
+### Removed
+- 移除死代码 `useGridTemplateStyle`（其产出的 `gridStyle` 无任何消费方）
+- 移除 `LinkGrid`：硬编码 `sm`/`lg` 栅格与全站可配置的 `columnsPerRow` 体系冲突，且仅被空态调用；空态改用 `EmptyState`
+- 移除 `LinkCard` 及其每卡片一个 `ResizeObserver`（栅格层已统一测量容器宽度）；共享内容抽为 `LinkCardContent`
 
 ---
 
