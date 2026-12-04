@@ -146,7 +146,7 @@ describe("bookmarks edit linkage", () => {
 
   it("keeps the Bookmarks page consistent across edit, reorder, and delete", async () => {
     render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <Bookmarks />
       </MemoryRouter>,
     );
