@@ -73,7 +73,7 @@ const AddWebsiteCard = forwardRef<HTMLDivElement, { onClick: () => void }>(
     return (
       <Card
         ref={setRefs}
-        className="group flex cursor-pointer items-center justify-center p-3 transition-colors hover:bg-accent"
+        className="group relative flex cursor-pointer items-center justify-center border-dashed p-3 transition-colors hover:bg-accent interactive-card"
         role="button"
         tabIndex={0}
         onClick={onClick}

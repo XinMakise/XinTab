@@ -1,14 +1,14 @@
 import { act, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { LinkCard } from "@/shared/ui/links/LinkCard";
+import { LinkCardContent } from "@/shared/ui/links/LinkCardContent";
 import {
   LINK_CARD_ICON_ONLY_SIZE,
   shouldUseIconOnlyLinkCard,
 } from "@/shared/ui/links/linkCardLayout";
 
 
-describe("LinkCard", () => {
+describe("link card layout", () => {
   it("switches to icon-only mode before text becomes too narrow", () => {
     expect(shouldUseIconOnlyLinkCard(80)).toBe(true);
     expect(shouldUseIconOnlyLinkCard(81)).toBe(false);
@@ -20,10 +20,15 @@ describe("LinkCard", () => {
     expect(LINK_CARD_ICON_ONLY_SIZE).toBe(65.333);
   });
 
+  it("reports no icon-only layout before the card is measured", () => {
+    expect(shouldUseIconOnlyLinkCard(0)).toBe(false);
+  });
+});
 
+describe("LinkCardContent", () => {
   it("opens site links in the current tab by default", async () => {
     render(
-      <LinkCard
+      <LinkCardContent
         link={{
           id: "github",
           title: "GitHub",
@@ -37,6 +42,30 @@ describe("LinkCard", () => {
     expect(link).toHaveAttribute("href", "https://github.com");
 
     // 冲刷 SiteIcon 首次挂载时异步加载图标设置的 Promise,避免状态更新落在 act 之外
+    await act(async () => {});
+  });
+
+  it("strips the scheme and www prefix from the displayed domain", async () => {
+    render(
+      <LinkCardContent
+        link={{ id: "gh", title: "GitHub", url: "https://www.github.com" }}
+      />,
+    );
+
+    expect(screen.getByText("github.com")).toBeInTheDocument();
+
+    await act(async () => {});
+  });
+
+  it("omits the action buttons when no handlers are provided", async () => {
+    render(
+      <LinkCardContent
+        link={{ id: "gh", title: "GitHub", url: "https://github.com" }}
+      />,
+    );
+
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+
     await act(async () => {});
   });
 });

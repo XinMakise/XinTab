@@ -103,7 +103,7 @@ export const SortableCategoryButton = React.memo(function SortableCategoryButton
   );
 
   const buttonClassName = cn(
-    "transition-[box-shadow,opacity,background-color,color] duration-150",
+    "rounded-full transition-[box-shadow,opacity,background-color,color,transform] duration-150",
     layout === "left" ? "w-full justify-between" : "min-w-[6.5rem] justify-center",
     isDraggingLink && "pointer-events-none",
     isDragging && "opacity-0 ring-2 ring-dashed ring-muted-foreground/50",
@@ -158,7 +158,7 @@ export const SortableCategoryButton = React.memo(function SortableCategoryButton
           <span className="truncate">{name}</span>
           {count > 0 ? (
             <span
-              className="ml-2 rounded-sm px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground"
+              className="ml-2 rounded-full px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground"
               style={countStyle}
             >
               {count}

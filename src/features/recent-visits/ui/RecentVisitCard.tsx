@@ -14,6 +14,29 @@ import {
 } from "@/features/recent-visits";
 import type { RecentVisitItem } from "@/shared/types/recent-visit";
 
+/**
+ * 卡片尺寸全部由一组 `--rv-*` 变量驱动。
+ *
+ * 过去这里逐项算出十几个 px 值写进内联 style，每张卡片每次渲染都要重算；
+ * 现在只在 scale 变化时生成一次变量表，具体尺寸交给 CSS 计算。
+ */
+function buildScaleVars(scale: number): React.CSSProperties {
+  return {
+    "--rv-icon": `${Math.round(36 * scale)}px`,
+    "--rv-pad": `${Math.round(12 * scale)}px`,
+    "--rv-gap": `${Math.round(12 * scale)}px`,
+    "--rv-min-h": `${Math.round(108 * scale)}px`,
+    "--rv-title": `${(14 * scale).toFixed(1)}px`,
+    "--rv-title-lh": `${(20 * scale).toFixed(1)}px`,
+    "--rv-meta": `${(12 * scale).toFixed(1)}px`,
+    "--rv-time": `${(11 * scale).toFixed(1)}px`,
+    "--rv-time-gap": `${(4 * scale).toFixed(1)}px`,
+    "--rv-time-mt": `${Math.round(12 * scale)}px`,
+    "--rv-url-mt": `${Math.round(4 * scale)}px`,
+    "--rv-clock": `${Math.round(12 * scale)}px`,
+  } as React.CSSProperties;
+}
+
 export const RecentVisitCard = React.memo(function RecentVisitCard({
   item,
   cardSize,
@@ -29,18 +52,8 @@ export const RecentVisitCard = React.memo(function RecentVisitCard({
   const isAnyDragging = !!active;
   const normalizedCardSize = normalizeRecentVisitsCardSize(cardSize);
   const scale = (normalizedCardSize / 100) * layoutScale;
-  const iconSize = Math.round(36 * scale);
-  const iconStyle = useMemo(() => ({ width: `${iconSize}px`, height: `${iconSize}px` }), [iconSize]);
-  const cardPadding = Math.round(12 * scale);
-  const cardGap = Math.round(12 * scale);
-  const cardMinHeight = Math.round(108 * scale);
-  const titleFontSize = Number((14 * scale).toFixed(1));
-  const titleLineHeight = Number((20 * scale).toFixed(1));
-  const metaFontSize = Number((12 * scale).toFixed(1));
-  const timeFontSize = Number((11 * scale).toFixed(1));
-  const timeGap = Number((4 * scale).toFixed(1));
-  const timeMarginTop = Math.round(12 * scale);
-  const urlMarginTop = Math.round(4 * scale);
+
+  const scaleVars = useMemo(() => buildScaleVars(scale), [scale]);
 
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: recentVisitLinkId(item.id),
@@ -48,6 +61,7 @@ export const RecentVisitCard = React.memo(function RecentVisitCard({
   });
 
   const style: React.CSSProperties = {
+    ...scaleVars,
     transform: CSS.Translate.toString(transform),
     zIndex: isDragging ? 50 : undefined,
     opacity: isDragging ? 0 : 1,
@@ -61,6 +75,8 @@ export const RecentVisitCard = React.memo(function RecentVisitCard({
       className={cn(
         "group relative overflow-hidden rounded-lg border bg-card text-card-foreground shadow-sm",
         "cursor-grab active:cursor-grabbing",
+        // 拖拽进行中 transform 由 dnd-kit 接管，暂停 hover 抬升避免抖动。
+        !isAnyDragging && "interactive-card",
         isDragging && "ring-2 ring-dashed ring-muted-foreground/50",
       )}
       {...attributes}
@@ -69,13 +85,13 @@ export const RecentVisitCard = React.memo(function RecentVisitCard({
       <a
         href={item.url}
         rel="noreferrer"
-        className="flex h-full items-start"
+        className="flex h-full items-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         draggable={false}
         onDragStart={(event) => event.preventDefault()}
         style={{
-          minHeight: `${cardMinHeight}px`,
-          padding: `${cardPadding}px`,
-          gap: `${cardGap}px`,
+          minHeight: "var(--rv-min-h)",
+          padding: "var(--rv-pad)",
+          gap: "var(--rv-gap)",
           userSelect: "none",
           pointerEvents: isAnyDragging ? "none" : "auto",
         }}
@@ -89,61 +105,67 @@ export const RecentVisitCard = React.memo(function RecentVisitCard({
         <SiteIcon
           url={item.url}
           title={item.title}
-          style={iconStyle}
+          style={{ width: "var(--rv-icon)", height: "var(--rv-icon)" }}
+          className="transition-transform duration-200 ease-out group-hover:scale-105"
         />
         <div className="min-w-0 flex-1">
           <div
             className="line-clamp-2 font-medium"
-            style={{ fontSize: `${titleFontSize}px`, lineHeight: `${titleLineHeight}px` }}
+            style={{ fontSize: "var(--rv-title)", lineHeight: "var(--rv-title-lh)" }}
           >
             {item.title}
           </div>
           <div
             className="truncate text-muted-foreground"
-            style={{ marginTop: `${urlMarginTop}px`, fontSize: `${metaFontSize}px` }}
+            style={{ marginTop: "var(--rv-url-mt)", fontSize: "var(--rv-meta)" }}
           >
             {formatRecentVisitUrl(item.url)}
           </div>
           <div
             className="flex items-center text-muted-foreground"
             style={{
-              marginTop: `${timeMarginTop}px`,
-              gap: `${timeGap}px`,
-              fontSize: `${timeFontSize}px`,
+              marginTop: "var(--rv-time-mt)",
+              gap: "var(--rv-time-gap)",
+              fontSize: "var(--rv-time)",
             }}
           >
             <Clock3
               className="shrink-0"
-              style={{ width: `${Math.round(12 * scale)}px`, height: `${Math.round(12 * scale)}px` }}
+              style={{ width: "var(--rv-clock)", height: "var(--rv-clock)" }}
+              aria-hidden="true"
             />
             <span>{formatRecentVisitTime(item.lastVisitedAt)}</span>
           </div>
         </div>
       </a>
 
-      <div
-        className="absolute right-1 top-1 opacity-0 transition-opacity group-hover:opacity-100"
-        style={{ display: isAnyDragging ? "none" : undefined }}
-      >
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label={`从首页隐藏 ${item.title}`}
-          className="h-7 w-7"
-          onPointerDown={(event) => event.stopPropagation()}
-          onKeyDown={(event) => event.stopPropagation()}
-          onClick={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            onRemove?.(item.id);
-          }}
+      {onRemove ? (
+        <div
+          className={cn(
+            "absolute right-1 top-1",
+            "opacity-0 transition-opacity duration-150",
+            "group-hover:opacity-100 focus-within:opacity-100",
+          )}
+          style={{ display: isAnyDragging ? "none" : undefined }}
         >
-          <X className="h-3.5 w-3.5 text-muted-foreground/80" />
-        </Button>
-      </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={`从首页隐藏 ${item.title}`}
+            className="h-7 w-7 bg-background/70 backdrop-blur-sm"
+            onPointerDown={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              onRemove(item.id);
+            }}
+          >
+            <X className="h-3.5 w-3.5 text-muted-foreground/80" />
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 });
-
-

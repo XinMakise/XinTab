@@ -4,6 +4,7 @@ import {
   BASE_LINK_CARD_MIN_WIDTH,
   getRuntimeLinkCardIconOnlySize,
   getRuntimeLinkCardMinWidth,
+  shouldUseIconOnlyLinkCard,
 } from "@/shared/lib/appScale";
 import { useAppLayoutScaleVersion } from "@/shared/lib/hooks/useAppLayoutScaleVersion";
 
@@ -93,7 +94,7 @@ export function useResponsiveGridStyle(columnsPerRow: number) {
     minColumnWidth,
     gridGap,
   );
-  const iconOnly = columnWidth > 0 && columnWidth <= minColumnWidth;
+  const iconOnly = shouldUseIconOnlyLinkCard(columnWidth, minColumnWidth);
   const iconOnlySize = getRuntimeLinkCardIconOnlySize();
   const gridStyle = {
     gridTemplateColumns: getResponsiveGridTemplateColumns(

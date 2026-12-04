@@ -1,4 +1,8 @@
 export { useAppearance } from "./model/useAppearance";
+export {
+  useAppearanceSelector,
+  useCategoryContainerEnabled,
+} from "./model/useAppearanceSelector";
 export { AppearancePanel } from "./ui/AppearancePanel";
 export {
   appearancePresets,

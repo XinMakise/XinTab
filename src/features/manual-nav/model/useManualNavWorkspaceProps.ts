@@ -82,7 +82,6 @@ export function useManualNavWorkspaceProps({
     activeId: activeCategoryId,
     onChange: setActiveCategoryId,
     layout: categoryLayout,
-    columnsPerRow,
     scrollOnChange: true,
   });
 

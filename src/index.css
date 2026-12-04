@@ -38,6 +38,19 @@ All colors MUST be HSL.
 
     --radius: 0rem;
 
+    /* Motion tokens: one shared curve set so every transition feels related. */
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+    --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --duration-fast: 120ms;
+    --duration-base: 200ms;
+    --duration-slow: 320ms;
+
+    /* Interactive surface tokens: hover/press feedback shared by every card. */
+    --card-lift: -2px;
+    --card-press-scale: 0.985;
+    --card-hover-shadow: 0 10px 24px -12px hsl(var(--foreground) / 0.28);
+
     --sidebar-background: 0 0% 98%;
 
     --sidebar-foreground: 222 47% 11%;
@@ -143,6 +156,7 @@ All colors MUST be HSL.
     --border: 215 19% 34%;
     --input: 215 19% 34%;
     --ring: 212 26% 83%;
+    --card-hover-shadow: 0 12px 28px -12px hsl(0 0% 0% / 0.6);
     --sidebar-background: 240 5.9% 10%;
     --sidebar-foreground: 210 40% 98%;
     --sidebar-primary: 212 26% 83%;
@@ -268,5 +282,71 @@ All colors MUST be HSL.
 
   .scrollbar-transparent::-webkit-scrollbar-thumb:hover {
     background-color: hsl(var(--muted) / 0.5);
+  }
+
+  /* Shared interactive surface: hover lift, press feedback and focus ring.
+     Used by link cards, recent-visit cards and the add-website card so every
+     card reacts to the pointer the same way. */
+  .interactive-card {
+    transition:
+      transform var(--duration-base) var(--ease-out),
+      box-shadow var(--duration-base) var(--ease-out),
+      border-color var(--duration-base) var(--ease-out),
+      background-color var(--duration-base) var(--ease-out);
+    will-change: transform;
+  }
+
+  .interactive-card:hover {
+    transform: translateY(var(--card-lift));
+    box-shadow: var(--card-hover-shadow);
+  }
+
+  .interactive-card:active {
+    transform: translateY(0) scale(var(--card-press-scale));
+    transition-duration: var(--duration-fast);
+  }
+
+  .interactive-card:focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+
+  /* Section heading rhythm shared by recent visits and category sections. */
+  .section-heading {
+    @apply flex items-center gap-2 text-sm font-semibold tracking-tight text-foreground/90;
+  }
+
+  /* Entrance for the page hero (search bar). Not applied to draggable cards:
+     a transform on a dnd-kit participant would fight its own positioning. */
+  @keyframes xintab-rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .animate-rise {
+    animation: xintab-rise var(--duration-slow) var(--ease-out) both;
+  }
+}
+
+/* Honour the OS "reduce motion" setting: keep state changes, drop movement. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .interactive-card:hover,
+  .interactive-card:active {
+    transform: none;
   }
 }

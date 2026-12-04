@@ -1,6 +1,6 @@
-import { getCurrentAppearance } from "@/features/appearance";
-import { LinkGrid } from "@/shared/ui/links/LinkGrid";
+import { useCategoryContainerEnabled } from "@/features/appearance";
 import { CategoryLinksPanel } from "@/shared/ui/standard-page/CategoryLinksPanel";
+import { EmptyState } from "@/shared/ui/standard-page/EmptyState";
 import { Card } from "@/shared/ui/primitives/card";
 import { cn } from "@/shared/lib/cn";
 import type { Category } from "@/shared/types/category";
@@ -31,7 +31,7 @@ export function ActiveCategoryLinksCard({
   enableCustomIcon = true,
   highlightWhenOver = false,
 }: ActiveCategoryLinksCardProps) {
-  const categoryContainerEnabled = getCurrentAppearance().categoryContainerEnabled;
+  const categoryContainerEnabled = useCategoryContainerEnabled();
 
   const content = activeCategory ? (
     <CategoryLinksPanel
@@ -46,18 +46,21 @@ export function ActiveCategoryLinksCard({
       highlightWhenOver={highlightWhenOver}
     />
   ) : (
-    <LinkGrid links={[]} emptyHint={emptyHint} />
+    <EmptyState hint={emptyHint} />
   );
 
   if (!categoryContainerEnabled) {
-    return <div className={cn(layoutMode === "left" ? "flex-1 self-start" : "")}>{content}</div>;
+    return <div className={cn(layoutMode === "left" ? "min-w-0 flex-1 self-start" : "")}>{content}</div>;
   }
 
   return (
-    <Card className={layoutMode === "left" ? "flex-1 self-start p-4" : "p-4"}>
+    <Card
+      className={cn(
+        "transition-colors duration-200",
+        layoutMode === "left" ? "min-w-0 flex-1 self-start p-4" : "p-4",
+      )}
+    >
       {content}
     </Card>
   );
 }
-
-

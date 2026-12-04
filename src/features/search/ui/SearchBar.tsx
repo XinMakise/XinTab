@@ -13,21 +13,16 @@ import { Input } from "@/shared/ui/primitives/input";
 import {
   buildSearchUrl,
   getAllEngines,
-  isSameSearchSettings,
   PRESET_SEARCH_ENGINES,
 } from "@/features/search/lib/searchEngines";
 import {
-  applySearchSettings,
-  getCurrentSearchSettings,
   isSearchSuggestionsOpacityPreviewActive,
-  loadSearchSettings,
-  persistSearchSettings,
   subscribeSearchSuggestionsOpacityPreview,
-  subscribeSearchSettings,
 } from "@/features/search/lib/searchSettingsStore";
+import { useSearchSettings } from "@/features/search/model/useSearchSettings";
 import { useSearchSuggestions } from "@/features/search/model/useSearchSuggestions";
 import { isImeComposing } from "@/shared/lib/keyboard";
-import { toast } from "@/shared/ui/primitives/use-toast";
+import { cn } from "@/shared/lib/cn";
 import type { SearchEngine, SearchSettings, SearchSuggestionItem } from "@/shared/types/search";
 
 import { AddSearchEngineDialog } from "./AddSearchEngineDialog";
@@ -38,35 +33,15 @@ interface SearchBarProps {
 }
 
 export function SearchBar({ onSettingsChange }: SearchBarProps) {
+  const { settings, loading, saveSettings } = useSearchSettings(onSettingsChange);
   const [query, setQuery] = useState("");
-  const [settings, setSettings] = useState<SearchSettings>(() => getCurrentSearchSettings());
-  const [loading, setLoading] = useState(true);
   const [inputFocused, setInputFocused] = useState(false);
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1);
   const [showSuggestionsOpacityPreview, setShowSuggestionsOpacityPreview] = useState(() =>
     isSearchSuggestionsOpacityPreviewActive(),
   );
-  const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingSettingsRef = useRef<SearchSettings | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    loadSearchSettings().then((saved) => {
-      if (cancelled) return;
-      setSettings(saved);
-      setLoading(false);
-    }).catch(() => {
-      if (!cancelled) setLoading(false);
-    });
-    return () => { cancelled = true; };
-  }, []);
-
-  useEffect(() => {
-    return subscribeSearchSettings((next) => {
-      setSettings(next);
-    });
-  }, []);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     return subscribeSearchSuggestionsOpacityPreview((active) => {
@@ -74,50 +49,29 @@ export function SearchBar({ onSettingsChange }: SearchBarProps) {
     });
   }, []);
 
-  const flushPendingSettings = useCallback(() => {
-    if (persistTimerRef.current) {
-      clearTimeout(persistTimerRef.current);
-      persistTimerRef.current = null;
-    }
-
-    const pending = pendingSettingsRef.current;
-    pendingSettingsRef.current = null;
-    if (!pending) return;
-
-    // Another surface (e.g. a backup import) may have replaced the settings
-    // while the debounce was waiting; never write the stale value back.
-    if (!isSameSearchSettings(getCurrentSearchSettings(), pending)) return;
-
-    void persistSearchSettings(pending).catch((error) => {
-      toast({
-        title: "搜索设置保存失败",
-        description: error instanceof Error ? error.message : "浏览器存储不可用",
-        variant: "destructive",
-      });
-    });
-  }, []);
-
+  // 新标签页的主入口是搜索：按 "/" 直接聚焦，与主流起始页一致。
   useEffect(() => {
-    return () => {
-      // Flush instead of dropping a save scheduled right before navigation.
-      flushPendingSettings();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT")
+      ) {
+        return;
+      }
+
+      event.preventDefault();
+      inputRef.current?.focus();
     };
-  }, [flushPendingSettings]);
 
-  const persistSettings = useCallback((next: SearchSettings) => {
-    pendingSettingsRef.current = next;
-    if (persistTimerRef.current) clearTimeout(persistTimerRef.current);
-    persistTimerRef.current = setTimeout(() => {
-      persistTimerRef.current = null;
-      flushPendingSettings();
-    }, 300);
-  }, [flushPendingSettings]);
-
-  const saveSettings = useCallback((next: SearchSettings) => {
-    const normalized = applySearchSettings(next);
-    persistSettings(normalized);
-    onSettingsChange?.(normalized);
-  }, [persistSettings, onSettingsChange]);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   const allEngines = getAllEngines(settings);
   const activeEngine =
@@ -240,9 +194,16 @@ export function SearchBar({ onSettingsChange }: SearchBarProps) {
   if (loading || !settings.showSearchBar) return null;
 
   return (
-    <div ref={rootRef} className="mx-auto mb-6 w-full max-w-2xl">
+    <div ref={rootRef} className="mx-auto mb-8 w-full max-w-2xl animate-rise">
       <div className="relative">
-        <div className="flex items-center gap-2 rounded-xl border bg-searchbar p-2 shadow-sm">
+        <div
+          className={cn(
+            "flex items-center gap-2 rounded-xl border bg-searchbar p-2",
+            "transition-[box-shadow,border-color,transform] duration-200 ease-out",
+            "shadow-sm",
+            inputFocused && "shadow-lg ring-2 ring-ring/40",
+          )}
+        >
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="sm" className="shrink-0 gap-1 px-2">
@@ -286,6 +247,7 @@ export function SearchBar({ onSettingsChange }: SearchBarProps) {
                     <Button
                       variant="ghost"
                       size="sm"
+                      aria-label={`删除 ${engine.name}`}
                       className="h-6 w-6 p-0 hover:bg-destructive hover:text-destructive-foreground"
                       onClick={(e) => {
                         e.stopPropagation();
@@ -311,6 +273,7 @@ export function SearchBar({ onSettingsChange }: SearchBarProps) {
           </DropdownMenu>
 
           <Input
+            ref={inputRef}
             type="text"
             placeholder={`在 ${activeEngine.name} 中搜索...`}
             value={query}
@@ -320,9 +283,21 @@ export function SearchBar({ onSettingsChange }: SearchBarProps) {
             className="flex-1 border-0 bg-transparent focus-visible:ring-0 focus-visible:ring-offset-0"
           />
 
+          <kbd
+            aria-hidden="true"
+            className={cn(
+              "hidden shrink-0 select-none rounded border px-1.5 py-0.5",
+              "font-mono text-[11px] leading-none text-muted-foreground sm:inline-block",
+              inputFocused && "hidden",
+            )}
+          >
+            /
+          </kbd>
+
           <Button
             size="sm"
             variant="ghost"
+            aria-label="搜索"
             onClick={handleSearch}
             disabled={!query.trim()}
             className="shrink-0"
@@ -349,5 +324,3 @@ export function SearchBar({ onSettingsChange }: SearchBarProps) {
     </div>
   );
 }
-
-

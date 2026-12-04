@@ -68,13 +68,11 @@ export function RecentVisitsSection({
   if (!items.length) return null;
 
   return (
-    <section ref={sectionRef} className="mb-6 space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-2 text-sm font-semibold">
-          <History className="h-4 w-4 text-primary" />
-          <span>最近访问网站</span>
-        </div>
-      </div>
+    <section ref={sectionRef} aria-labelledby="recent-visits-heading" className="mb-8 space-y-3">
+      <h2 id="recent-visits-heading" className="section-heading">
+        <History className="h-4 w-4 text-primary" aria-hidden="true" />
+        <span>最近访问网站</span>
+      </h2>
 
       <div
         className="grid gap-3"

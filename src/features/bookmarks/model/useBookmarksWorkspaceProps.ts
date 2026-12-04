@@ -71,7 +71,6 @@ export function useBookmarksWorkspaceProps({
     activeId: activeCategoryId,
     onChange: setActiveCategoryId,
     layout,
-    columnsPerRow,
     scrollOnChange: true,
   });
 

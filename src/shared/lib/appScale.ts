@@ -51,6 +51,19 @@ export function getRuntimeLinkCardIconOnlySize(): number {
   return readRootCssPx("--app-link-card-icon-only-size", BASE_LINK_CARD_ICON_ONLY_SIZE);
 }
 
+/**
+ * 卡片窄到放不下标题+域名时，退化为纯图标方块。
+ *
+ * 栅格层（useResponsiveGridStyle）按容器实测列宽判定，这里是唯一的判定公式，
+ * 避免渲染层与栅格层各写一份阈值。
+ */
+export function shouldUseIconOnlyLinkCard(
+  cardWidth: number,
+  threshold = BASE_LINK_CARD_MIN_WIDTH,
+) {
+  return cardWidth > 0 && cardWidth <= threshold;
+}
+
 export function getRuntimeRecentVisitsCardScale(): number {
   return readRootCssNumber(
     "--app-recent-visits-card-scale",
