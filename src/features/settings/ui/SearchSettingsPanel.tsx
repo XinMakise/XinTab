@@ -4,6 +4,7 @@ import { Card } from "@/shared/ui/primitives/card";
 import { Label } from "@/shared/ui/primitives/label";
 import { Slider } from "@/shared/ui/primitives/slider";
 import { Switch } from "@/shared/ui/primitives/switch";
+import { toast } from "@/shared/ui/primitives/use-toast";
 import {
   AccordionContent,
   AccordionItem,
@@ -31,6 +32,14 @@ import {
   subscribeSearchSettings,
 } from "@/features/search";
 import {
+  applySiteIconSettings,
+  getCurrentSiteIconSettings,
+  loadSiteIconSettings,
+  persistSiteIconSettings,
+  subscribeSiteIconSettings,
+  type SiteIconSettings,
+} from "@/entities/link";
+import {
   estimateRecentVisitsContentWidth,
   getRecentVisitsVisibleCount,
   normalizeRecentVisitsCardSize,
@@ -42,6 +51,8 @@ import {
   RECENT_VISITS_ROWS_MAX,
   RECENT_VISITS_ROWS_MIN,
 } from "@/features/recent-visits";
+import { useViewportMetrics } from "@/shared/lib/hooks/useViewportMetrics";
+import { getRuntimeRecentVisitsCardScale } from "@/shared/lib/appScale";
 import type { SearchSettings } from "@/shared/types/search";
 
 function SurfaceMaterialSelectField({
@@ -108,9 +119,9 @@ export function SearchSettingsPanel({
   onRecentVisitsCardSizeChange?: (size: number) => void;
 }) {
   const [searchSettings, setSearchSettings] = useState<SearchSettings>(() => getCurrentSearchSettings());
-  const [viewportWidth, setViewportWidth] = useState(() =>
-    typeof window === "undefined" ? 1280 : window.innerWidth,
-  );
+  const [siteIconSettings, setSiteIconSettings] = useState<SiteIconSettings>(() => getCurrentSiteIconSettings());
+  const { width: viewportWidth } = useViewportMetrics();
+  const recentVisitsLayoutScale = getRuntimeRecentVisitsCardScale();
 
   const normalizedRows = normalizeRecentVisitsRows(recentVisitsRows);
   const normalizedCardSize = normalizeRecentVisitsCardSize(recentVisitsCardSize);
@@ -118,12 +129,17 @@ export function SearchSettingsPanel({
     estimateRecentVisitsContentWidth(viewportWidth),
     normalizedRows,
     normalizedCardSize,
+    recentVisitsLayoutScale,
   );
 
   useEffect(() => {
-    void loadSearchSettings().then((saved) => {
-      setSearchSettings(saved);
-    });
+    void loadSearchSettings()
+      .then((saved) => {
+        setSearchSettings(saved);
+      })
+      .catch((error) => {
+        console.warn("Failed to load search settings", error);
+      });
   }, []);
 
   useEffect(() => {
@@ -133,20 +149,51 @@ export function SearchSettingsPanel({
   }, []);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    const handleResize = () => {
-      setViewportWidth(window.innerWidth);
-    };
-
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
+    void loadSiteIconSettings()
+      .then((saved) => {
+        setSiteIconSettings(saved);
+      })
+      .catch((error) => {
+        console.warn("Failed to load site icon settings", error);
+      });
+    return subscribeSiteIconSettings((next) => {
+      setSiteIconSettings(next);
+    });
   }, []);
 
-  const saveSearchSettings = async (next: SearchSettings) => {
+  const previewSearchSettings = (next: SearchSettings) => {
     const normalized = applySearchSettings(next);
     setSearchSettings(normalized);
-    await persistSearchSettings(normalized);
+    return normalized;
+  };
+
+  const saveSearchSettings = async (next: SearchSettings) => {
+    const normalized = previewSearchSettings(next);
+    try {
+      await persistSearchSettings(normalized);
+    } catch (error) {
+      console.warn("Failed to save search settings", error);
+      toast({
+        title: "搜索设置保存失败",
+        description: error instanceof Error ? error.message : "浏览器存储不可用",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const saveSiteIconSettings = async (next: SiteIconSettings) => {
+    const normalized = applySiteIconSettings(next);
+    setSiteIconSettings(normalized);
+    try {
+      await persistSiteIconSettings(normalized);
+    } catch (error) {
+      console.warn("Failed to save site icon settings", error);
+      toast({
+        title: "图标设置保存失败",
+        description: error instanceof Error ? error.message : "浏览器存储不可用",
+        variant: "destructive",
+      });
+    }
   };
 
   return (
@@ -213,6 +260,15 @@ export function SearchSettingsPanel({
                     step={5}
                     onValueChange={(value) => {
                       showSearchSuggestionsOpacityPreview();
+                      previewSearchSettings({
+                        ...searchSettings,
+                        suggestionsOpacity: normalizeSearchSuggestionsOpacity(
+                          value[0] ?? SEARCH_SUGGESTIONS_OPACITY_DEFAULT,
+                        ),
+                      });
+                    }}
+                    onValueCommit={(value) => {
+                      showSearchSuggestionsOpacityPreview(1200);
                       void saveSearchSettings({
                         ...searchSettings,
                         suggestionsOpacity: normalizeSearchSuggestionsOpacity(
@@ -220,7 +276,6 @@ export function SearchSettingsPanel({
                         ),
                       });
                     }}
-                    onValueCommit={() => showSearchSuggestionsOpacityPreview(1200)}
                   />
                 </div>
               ) : null}
@@ -294,6 +349,29 @@ export function SearchSettingsPanel({
                 ) : null}
               </SearchSection>
             ) : null}
+
+            <SearchSection
+              title="站点图标"
+              description="控制自动图标解析是否访问外部图标服务。"
+            >
+              <div className="flex items-center justify-between gap-3 py-1">
+                <div className="space-y-0.5">
+                  <Label>使用第三方图标服务</Label>
+                  <p className="text-xs text-muted-foreground">
+                    默认关闭。开启后允许使用 Google、DuckDuckGo、Simple Icons、favicon.im 补全站点图标
+                  </p>
+                </div>
+                <Switch
+                  checked={siteIconSettings.useThirdPartyIconServices}
+                  onCheckedChange={(checked) =>
+                    void saveSiteIconSettings({
+                      ...siteIconSettings,
+                      useThirdPartyIconServices: checked,
+                    })
+                  }
+                />
+              </div>
+            </SearchSection>
           </div>
         </AccordionContent>
       </Card>

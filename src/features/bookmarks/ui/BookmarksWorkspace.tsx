@@ -25,6 +25,7 @@ type BookmarksWorkspaceProps = Pick<
   activeDragLink: SiteLink | null;
   activeDragCategory: Category | null;
   dragOverlayModifiers?: ComponentProps<typeof BookmarksDragOverlay>["modifiers"];
+  onOpenSettings?: () => void;
 };
 
 export function BookmarksWorkspace({
@@ -39,6 +40,7 @@ export function BookmarksWorkspace({
   activeDragLink,
   activeDragCategory,
   dragOverlayModifiers,
+  onOpenSettings,
   ...dndProps
 }: BookmarksWorkspaceProps) {
   const contentNode = <BookmarksContent model={contentModel} />;
@@ -51,7 +53,7 @@ export function BookmarksWorkspace({
           containerRef={categoryBarRef}
           navRef={categoryNavRef}
           hasNav={categories.length > 0}
-          nav={<BookmarksCategoryNav {...categoryNavProps} />}
+          nav={<BookmarksCategoryNav {...categoryNavProps} onOpenSettings={onOpenSettings} />}
           containerClassName="min-h-[calc(100vh-12rem)]"
           allWrapperClassName="min-h-[calc(100vh-12rem)]"
         >

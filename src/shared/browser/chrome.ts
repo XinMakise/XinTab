@@ -31,7 +31,7 @@ export type ChromeLike = {
     remove?: (id: string, cb: () => void) => void;
     removeTree?: (id: string, cb: () => void) => void;
     create?: (
-      bookmark: { parentId: string; title: string; url?: string },
+      bookmark: { parentId: string; index?: number; title: string; url?: string },
       cb: (result: ChromeBookmarkNode) => void
     ) => void;
     update?: (
@@ -46,6 +46,11 @@ export type ChromeLike = {
     ) => void;
   };
   storage?: {
+    local?: {
+      get: (keys: string[] | string, cb: (items: Record<string, unknown>) => void) => void;
+      set: (items: Record<string, unknown>, cb: () => void) => void;
+      remove?: (keys: string[], cb: () => void) => void;
+    };
     sync?: {
       get: (keys: string[] | string, cb: (items: Record<string, unknown>) => void) => void;
       set: (items: Record<string, unknown>, cb: () => void) => void;
@@ -68,6 +73,48 @@ export type ChromeLike = {
   };
 };
 
+type ChromeCallback<T> = (value: T) => void;
+
+/** 将 Chrome callback API 统一转换为 Promise，并处理 runtime.lastError。 */
+export function callChromeApi<T>(
+  invoke: (callback: ChromeCallback<T>) => void,
+  errorMessage = "Chrome API 调用失败",
+  timeoutMs = 10_000,
+): Promise<T> {
+  const chrome = getChrome();
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timeoutId = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error(`${errorMessage}：响应超时`));
+    }, timeoutMs);
+
+    const finish = (callback: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeoutId);
+      callback();
+    };
+
+    try {
+      invoke((value) => {
+        finish(() => {
+          const lastError = chrome?.runtime?.lastError;
+          if (lastError) {
+            reject(new Error(lastError.message ?? errorMessage));
+            return;
+          }
+          resolve(value);
+        });
+      });
+    } catch (error) {
+      finish(() => reject(error instanceof Error ? error : new Error(errorMessage)));
+    }
+  });
+}
+
 export function getChrome(): ChromeLike | undefined {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const c = (globalThis as any)?.chrome as ChromeLike | undefined;
@@ -82,6 +129,11 @@ export function hasChromeBookmarks(): boolean {
 export function hasChromeStorageSync(): boolean {
   const c = getChrome();
   return !!c?.storage?.sync?.get && !!c?.storage?.sync?.set;
+}
+
+export function hasChromeStorageLocal(): boolean {
+  const c = getChrome();
+  return !!c?.storage?.local?.get && !!c?.storage?.local?.set;
 }
 
 export function hasChromeHistory(): boolean {

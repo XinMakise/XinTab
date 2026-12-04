@@ -1,6 +1,12 @@
 import { storage } from "@/shared/browser/storage";
 import { normalizeSurfaceMaterial } from "@/shared/lib/surfaceMaterial";
 import {
+  normalizeLayoutDensity,
+  normalizeUiScale,
+  normalizeUiScaleMode,
+} from "./appearanceScale";
+import { appearancePresets } from "./appearancePresets";
+import {
   APPEARANCE_STORAGE_KEY,
   type AppearanceSettings,
 } from "./appearanceTypes";
@@ -8,51 +14,119 @@ import {
 export function defaultAppearance(): AppearanceSettings {
   return {
     mode: "preset",
-    themeMode: "light",
-    presetGroupId: "default",
+    themeMode: "dark",
+    presetGroupId: "rose_pine",
     custom: {
       backgroundHex: "#f4f7fb",
       foregroundHex: "#0f172a",
       primaryHex: "#334155",
     },
-    radiusRem: 0,
+    radiusRem: 1.25,
     fontScale: 1,
-    font: "dm_sans",
-    cardOpacity: 1,
+    uiScaleMode: "auto",
+    layoutDensity: "standard",
+    font: "crimson_pro",
+    cardOpacity: 0.5,
     categoryButtonOpacity: 1,
     cardMaterial: "transparent",
     categoryContainerEnabled: true,
-    leftCategoryWidthPx: 192,
-    topNavOpacity: 0.8,
-    topNavMaterial: "blur",
-    searchBarOpacity: 0.8,
-    searchBarMaterial: "blur",
+    leftCategoryWidthPx: 120,
+    topNavOpacity: 0.1,
+    topNavMaterial: "transparent",
+    searchBarOpacity: 0.3,
+    searchBarMaterial: "transparent",
     backgroundImageKey: null,
   };
 }
 
-export async function loadAppearance(): Promise<AppearanceSettings> {
-  const saved = await storage.get<AppearanceSettings>(APPEARANCE_STORAGE_KEY);
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function clampNumber(value: unknown, fallback: number, min: number, max: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, value));
+}
+
+function normalizeHexColor(value: unknown, fallback: string): string {
+  if (typeof value !== "string") return fallback;
+  return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value.trim()) ? value.trim() : fallback;
+}
+
+export function normalizeAppearanceSettings(value: unknown): AppearanceSettings {
   const defaults = defaultAppearance();
+  const saved = isRecord(value) ? value : {};
+  const custom = isRecord(saved.custom) ? saved.custom : {};
+  const savedFontScale =
+    typeof saved.fontScale === "number" && Number.isFinite(saved.fontScale)
+      ? saved.fontScale
+      : defaults.fontScale;
+  const hasExplicitUiScaleMode = saved.uiScaleMode === "auto" || saved.uiScaleMode === "manual";
+  const presetGroupId = appearancePresets.some((preset) => preset.id === saved.presetGroupId)
+    ? (saved.presetGroupId as AppearanceSettings["presetGroupId"])
+    : defaults.presetGroupId;
+  const cardOpacity = clampNumber(saved.cardOpacity, defaults.cardOpacity, 0, 1);
 
   return {
-    ...defaults,
-    ...(saved ?? {}),
-    categoryButtonOpacity:
-      typeof saved?.categoryButtonOpacity === "number"
-        ? saved.categoryButtonOpacity
-        : typeof saved?.cardOpacity === "number"
-          ? saved.cardOpacity
-          : defaults.categoryButtonOpacity,
-    cardMaterial: normalizeSurfaceMaterial(saved?.cardMaterial, defaults.cardMaterial),
-    topNavMaterial: normalizeSurfaceMaterial(saved?.topNavMaterial, defaults.topNavMaterial),
+    mode: saved.mode === "custom" ? "custom" : "preset",
+    themeMode: saved.themeMode === "light" ? "light" : "dark",
+    presetGroupId,
+    custom: {
+      backgroundHex: normalizeHexColor(custom.backgroundHex, defaults.custom.backgroundHex),
+      foregroundHex: normalizeHexColor(custom.foregroundHex, defaults.custom.foregroundHex),
+      primaryHex: normalizeHexColor(custom.primaryHex, defaults.custom.primaryHex),
+    },
+    radiusRem: clampNumber(saved.radiusRem, defaults.radiusRem, 0, 1.25),
+    fontScale: normalizeUiScale(savedFontScale),
+    uiScaleMode: hasExplicitUiScaleMode
+      ? normalizeUiScaleMode(saved.uiScaleMode)
+      : savedFontScale !== defaults.fontScale
+        ? "manual"
+        : defaults.uiScaleMode,
+    layoutDensity: normalizeLayoutDensity(saved.layoutDensity),
+    font:
+      saved.font === "dm_sans" || saved.font === "system" || saved.font === "crimson_pro"
+        ? saved.font
+        : defaults.font,
+    cardOpacity,
+    categoryButtonOpacity: clampNumber(
+      saved.categoryButtonOpacity,
+      typeof saved.cardOpacity === "number" && Number.isFinite(saved.cardOpacity)
+        ? cardOpacity
+        : defaults.categoryButtonOpacity,
+      0,
+      1,
+    ),
+    cardMaterial: normalizeSurfaceMaterial(saved.cardMaterial, defaults.cardMaterial),
+    categoryContainerEnabled:
+      typeof saved.categoryContainerEnabled === "boolean"
+        ? saved.categoryContainerEnabled
+        : defaults.categoryContainerEnabled,
+    leftCategoryWidthPx: clampNumber(
+      saved.leftCategoryWidthPx,
+      defaults.leftCategoryWidthPx,
+      120,
+      220,
+    ),
+    topNavOpacity: clampNumber(saved.topNavOpacity, defaults.topNavOpacity, 0, 1),
+    topNavMaterial: normalizeSurfaceMaterial(saved.topNavMaterial, defaults.topNavMaterial),
+    searchBarOpacity: clampNumber(saved.searchBarOpacity, defaults.searchBarOpacity, 0, 1),
     searchBarMaterial: normalizeSurfaceMaterial(
-      saved?.searchBarMaterial,
+      saved.searchBarMaterial,
       defaults.searchBarMaterial,
     ),
+    backgroundImageKey:
+      typeof saved.backgroundImageKey === "string" && saved.backgroundImageKey.trim()
+        ? saved.backgroundImageKey
+        : null,
   };
 }
 
+export async function loadAppearance(): Promise<AppearanceSettings> {
+  const saved = await storage.get<unknown>(APPEARANCE_STORAGE_KEY);
+  return normalizeAppearanceSettings(saved);
+}
+
 export async function saveAppearance(next: AppearanceSettings): Promise<void> {
-  await storage.set(APPEARANCE_STORAGE_KEY, next);
+  await storage.set(APPEARANCE_STORAGE_KEY, normalizeAppearanceSettings(next));
 }

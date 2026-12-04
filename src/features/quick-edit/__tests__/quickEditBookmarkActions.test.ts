@@ -61,6 +61,17 @@ describe("quickEditBookmarkActions helpers", () => {
       kind: "duplicate",
       categoryName: "开发",
     });
+
+    expect(
+      resolveQuickAddBookmark(categories, {
+        id: "bookmark-www",
+        title: "Docs WWW",
+        url: "https://www.docs.example.com/",
+      }),
+    ).toEqual({
+      kind: "duplicate",
+      categoryName: "开发",
+    });
   });
 
   it("resolves quick-add target when the first category has no duplicate", () => {

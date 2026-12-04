@@ -57,7 +57,10 @@ export function useManualNavImportExport({
 
   const handleImport = useCallback((newState: ManualNavState) => {
     setState(newState);
-  }, []);
+    if (newState.categories[0]) {
+      setActiveCategoryId(newState.categories[0].id);
+    }
+  }, [setActiveCategoryId]);
 
   return {
     state,

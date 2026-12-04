@@ -12,6 +12,7 @@ import {
 } from "@/shared/ui/primitives/dialog";
 import { Input } from "@/shared/ui/primitives/input";
 import { Label } from "@/shared/ui/primitives/label";
+import { isValidSearchEngineUrlTemplate } from "@/features/search/lib/searchEngines";
 import type { SearchEngine } from "@/shared/types/search";
 
 interface Props {
@@ -24,7 +25,7 @@ export function AddSearchEngineDialog({ trigger, onAdd }: Props) {
   const [name, setName] = useState("");
   const [urlTemplate, setUrlTemplate] = useState("");
 
-  const isValid = name.trim() && urlTemplate.includes("{query}");
+  const isValid = !!name.trim() && isValidSearchEngineUrlTemplate(urlTemplate);
 
   const handleAdd = () => {
     if (!isValid) return;

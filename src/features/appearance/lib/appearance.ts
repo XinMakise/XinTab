@@ -1,10 +1,26 @@
-import { appearancePresets } from "./appearancePresets";
+import { emitAppLayoutScaleChange } from "@/shared/lib/appScale";
+import { subscribeViewportEnvironmentChange } from "@/shared/lib/viewportStore";
 import {
   getSurfaceMaterialTokens,
   normalizeSurfaceMaterial,
 } from "@/shared/lib/surfaceMaterial";
 import {
+  APPEARANCE_BG_KEY,
+  getBackgroundImageDataUrl,
+  removeBackgroundImage,
+  setBackgroundImageDataUrl,
+} from "./backgroundImageStore";
+import { appearancePresets } from "./appearancePresets";
+import {
+  getAppearanceLayoutMetrics,
+  normalizeUiScale,
+  normalizeUiScaleMode,
+  scaleCssPx,
+} from "./appearanceScale";
+import {
   defaultAppearance,
+  loadAppearance,
+  normalizeAppearanceSettings,
   saveAppearance,
 } from "./appearanceStorage";
 import type { AppearanceSettings, ColorVars } from "./appearanceTypes";
@@ -15,17 +31,107 @@ export type {
   AppearanceSettings,
   ColorVars,
   FontChoice,
+  LayoutDensity,
   ThemeMode,
+  UIScaleMode,
 } from "./appearanceTypes";
 export { APPEARANCE_STORAGE_KEY } from "./appearanceTypes";
 export { appearancePresets } from "./appearancePresets";
-export { defaultAppearance, loadAppearance, saveAppearance } from "./appearanceStorage";
+export {
+  LAYOUT_DENSITY_OPTIONS,
+  UI_SCALE_MAX,
+  UI_SCALE_MIN,
+  UI_SCALE_MODE_OPTIONS,
+  getAppearanceLayoutMetrics,
+  normalizeLayoutDensity,
+  normalizeUiScale,
+  normalizeUiScaleMode,
+  resolveAppearanceUiScale,
+  resolveAutoUiScale,
+} from "./appearanceScale";
+export {
+  defaultAppearance,
+  loadAppearance,
+  normalizeAppearanceSettings,
+  saveAppearance,
+} from "./appearanceStorage";
+
 let currentAppearance: AppearanceSettings = defaultAppearance();
 let currentBackgroundImageDataUrl: string | null = null;
+let persistedAppearance: AppearanceSettings = currentAppearance;
+let persistedBackgroundImageDataUrl: string | null = null;
 const listeners = new Set<(next: AppearanceSettings) => void>();
+let appearanceHydrated = false;
+let appearanceHydrationPromise: Promise<AppearanceRuntimeSnapshot> | null = null;
+let appearanceRevision = 0;
+let appearanceWriteQueue: Promise<void> = Promise.resolve();
+
+export type AppearanceRuntimeSnapshot = {
+  settings: AppearanceSettings;
+  backgroundImageDataUrl: string | null;
+};
 
 export function getCurrentAppearance(): AppearanceSettings {
   return currentAppearance;
+}
+
+export function getCurrentBackgroundImageDataUrl(): string | null {
+  return currentBackgroundImageDataUrl;
+}
+
+export function markAppearancePersisted(
+  settings: AppearanceSettings,
+  backgroundImageDataUrl = currentBackgroundImageDataUrl,
+): void {
+  persistedAppearance = normalizeAppearanceSettings(settings);
+  persistedBackgroundImageDataUrl = backgroundImageDataUrl;
+}
+
+/** 只读取并应用一次外观配置，供入口和设置面板共享。 */
+export function hydrateAppearance(): Promise<AppearanceRuntimeSnapshot> {
+  if (appearanceHydrated) {
+    return Promise.resolve({
+      settings: currentAppearance,
+      backgroundImageDataUrl: currentBackgroundImageDataUrl,
+    });
+  }
+
+  if (appearanceHydrationPromise) return appearanceHydrationPromise;
+
+  const revisionAtStart = appearanceRevision;
+  appearanceHydrationPromise = (async () => {
+    const settings = await loadAppearance();
+    const bgKey = settings.backgroundImageKey ?? null;
+    let backgroundImageDataUrl: string | null = null;
+    if (bgKey) {
+      try {
+        backgroundImageDataUrl = await getBackgroundImageDataUrl(bgKey);
+      } catch (error) {
+        // A missing/unavailable IndexedDB should not block the rest of the
+        // appearance settings from hydrating.
+        console.warn("Failed to load appearance background image", error);
+      }
+    }
+    if (revisionAtStart !== appearanceRevision) {
+      appearanceHydrated = true;
+      return {
+        settings: currentAppearance,
+        backgroundImageDataUrl: currentBackgroundImageDataUrl,
+      };
+    }
+    await setCurrentAppearance(settings, {
+      persist: false,
+      backgroundImageDataUrl,
+    });
+    persistedAppearance = currentAppearance;
+    persistedBackgroundImageDataUrl = backgroundImageDataUrl;
+    appearanceHydrated = true;
+    return { settings: currentAppearance, backgroundImageDataUrl };
+  })().finally(() => {
+    appearanceHydrationPromise = null;
+  });
+
+  return appearanceHydrationPromise;
 }
 
 export function subscribeAppearance(fn: (next: AppearanceSettings) => void): () => void {
@@ -33,20 +139,106 @@ export function subscribeAppearance(fn: (next: AppearanceSettings) => void): () 
   return () => listeners.delete(fn);
 }
 
+function applyCurrentAppearance(
+  next: AppearanceSettings,
+  backgroundImageDataUrl?: string | null,
+): void {
+  currentAppearance = normalizeAppearanceSettings(next);
+  if (backgroundImageDataUrl !== undefined) {
+    currentBackgroundImageDataUrl = backgroundImageDataUrl;
+  }
+  applyAppearance(currentAppearance, { backgroundImageDataUrl: currentBackgroundImageDataUrl });
+  listeners.forEach((listener) => listener(currentAppearance));
+}
+
+/** 顺序写入外观和背景图，失败时恢复最近一次已持久化快照。 */
+export async function persistAppearance(
+  next: AppearanceSettings,
+  opts?: { backgroundImageDataUrl?: string | null },
+): Promise<void> {
+  if (!appearanceHydrated) {
+    // Never save defaults over existing user settings when the initial read
+    // failed; callers surface the error and the app can retry.
+    await hydrateAppearance();
+  }
+
+  const hasBackgroundUpdate = Object.prototype.hasOwnProperty.call(opts ?? {}, "backgroundImageDataUrl");
+  const backgroundImageDataUrl = hasBackgroundUpdate
+    ? opts?.backgroundImageDataUrl ?? null
+    : currentBackgroundImageDataUrl;
+  const normalized = normalizeAppearanceSettings(next);
+  const revision = ++appearanceRevision;
+
+  applyCurrentAppearance(
+    normalized,
+    hasBackgroundUpdate ? backgroundImageDataUrl : undefined,
+  );
+
+  const queuedWrite = appearanceWriteQueue
+    .catch(() => undefined)
+    .then(async () => {
+      if (hasBackgroundUpdate) {
+        if (backgroundImageDataUrl) {
+          await setBackgroundImageDataUrl(APPEARANCE_BG_KEY, backgroundImageDataUrl);
+        } else {
+          await removeBackgroundImage(APPEARANCE_BG_KEY);
+        }
+      }
+      await saveAppearance(normalized);
+      persistedAppearance = normalized;
+      persistedBackgroundImageDataUrl = backgroundImageDataUrl;
+    });
+
+  const write = queuedWrite.catch(async (error) => {
+    try {
+      if (hasBackgroundUpdate) {
+        if (persistedBackgroundImageDataUrl) {
+          await setBackgroundImageDataUrl(APPEARANCE_BG_KEY, persistedBackgroundImageDataUrl);
+        } else {
+          await removeBackgroundImage(APPEARANCE_BG_KEY);
+        }
+      }
+    } catch (rollbackError) {
+      console.warn("Failed to rollback background image", rollbackError);
+    }
+    if (revision === appearanceRevision) {
+      applyCurrentAppearance(persistedAppearance, persistedBackgroundImageDataUrl);
+    }
+    throw error;
+  });
+
+  appearanceWriteQueue = write.catch(() => undefined);
+  await write;
+}
+
 export async function setCurrentAppearance(
   next: AppearanceSettings,
   opts?: { persist?: boolean; backgroundImageDataUrl?: string | null },
 ): Promise<void> {
-  currentAppearance = next;
-
-  // If caller provides undefined, keep current background; if null, clear.
-  if (Object.prototype.hasOwnProperty.call(opts ?? {}, "backgroundImageDataUrl")) {
-    currentBackgroundImageDataUrl = opts?.backgroundImageDataUrl ?? null;
+  if (opts?.persist) {
+    await persistAppearance(next, opts);
+    return;
   }
 
-  applyAppearance(next, { backgroundImageDataUrl: currentBackgroundImageDataUrl });
-  listeners.forEach((l) => l(next));
-  if (opts?.persist) await saveAppearance(next);
+  applyCurrentAppearance(
+    next,
+    Object.prototype.hasOwnProperty.call(opts ?? {}, "backgroundImageDataUrl")
+      ? opts?.backgroundImageDataUrl ?? null
+      : undefined,
+  );
+}
+
+export function refreshCurrentAppearanceLayout(): void {
+  if (normalizeUiScaleMode(currentAppearance.uiScaleMode) !== "auto") return;
+  applyAppearance(currentAppearance, { backgroundImageDataUrl: currentBackgroundImageDataUrl });
+}
+
+export function subscribeAppearanceLayoutEnvironment(): () => void {
+  if (typeof window === "undefined") return () => {};
+
+  // Raw viewport/DPR changes only; app scale changes are emitted by this
+  // function itself and would otherwise create a feedback loop.
+  return subscribeViewportEnvironmentChange(() => refreshCurrentAppearanceLayout());
 }
 
 function setCssVar(name: string, value: string) {
@@ -150,35 +342,43 @@ export function applyAppearance(
   const categoryButtonOpacity = Number.isFinite(settings.categoryButtonOpacity)
     ? settings.categoryButtonOpacity
     : 1;
+  const layoutMetrics = getAppearanceLayoutMetrics(settings);
+  const baseLeftCategoryWidth = Math.min(
+    220,
+    Math.max(120, settings.leftCategoryWidthPx ?? 192),
+  );
 
   setCssVar("--radius", `${Math.max(0, settings.radiusRem)}rem`);
-  setCssVar(
-    "--app-font-scale",
-    String(Math.min(1.25, Math.max(0.9, settings.fontScale)))
-  );
+  setCssVar("--app-ui-scale", String(layoutMetrics.uiScale));
+  setCssVar("--app-density-scale", String(layoutMetrics.densityScale));
+  setCssVar("--app-font-scale", String(normalizeUiScale(layoutMetrics.uiScale)));
+  setCssVar("--app-link-card-min-width", layoutMetrics.linkCardMinWidth);
+  setCssVar("--app-link-card-icon-only-size", layoutMetrics.linkCardIconOnlySize);
+  setCssVar("--app-recent-visits-card-scale", String(layoutMetrics.contentScale));
+  setCssVar("--app-recent-visits-min-column-width", layoutMetrics.recentVisitsMinColumnWidth);
   setCssVar(
     "--app-card-opacity",
-    String(Math.min(1, Math.max(0, settings.cardOpacity)))
+    String(Math.min(1, Math.max(0, settings.cardOpacity))),
   );
   setCssVar(
     "--app-category-button-opacity",
-    String(Math.min(1, Math.max(0, categoryButtonOpacity)))
+    String(Math.min(1, Math.max(0, categoryButtonOpacity))),
   );
   setCssVar("--app-card-material-filter", cardMaterialTokens.filter);
   setCssVar("--app-card-material-overlay", cardMaterialTokens.overlay);
   setCssVar(
     "--app-left-category-width",
-    `${Math.min(220, Math.max(120, settings.leftCategoryWidthPx ?? 192))}px`
+    scaleCssPx(baseLeftCategoryWidth, layoutMetrics.uiScale),
   );
   setCssVar(
     "--app-topnav-opacity",
-    String(Math.min(1, Math.max(0, settings.topNavOpacity ?? 0.8)))
+    String(Math.min(1, Math.max(0, settings.topNavOpacity ?? 0.8))),
   );
   setCssVar("--app-topnav-material-filter", topNavMaterialTokens.filter);
   setCssVar("--app-topnav-material-overlay", topNavMaterialTokens.overlay);
   setCssVar(
     "--app-searchbar-opacity",
-    String(Math.min(1, Math.max(0, settings.searchBarOpacity ?? 0.8)))
+    String(Math.min(1, Math.max(0, settings.searchBarOpacity ?? 0.8))),
   );
   setCssVar("--app-searchbar-material-filter", searchBarMaterialTokens.filter);
   setCssVar("--app-searchbar-material-overlay", searchBarMaterialTokens.overlay);
@@ -188,7 +388,7 @@ export function applyAppearance(
       ? "ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif"
       : settings.font === "crimson_pro"
         ? "'Crimson Pro', ui-serif, Georgia, Cambria, 'Times New Roman', Times, serif"
-        : "'DM Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif"
+        : "'DM Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif",
   );
 
   const dataUrl = opts?.backgroundImageDataUrl ?? null;
@@ -204,4 +404,6 @@ export function applyAppearance(
     document.body.style.backgroundPosition = "center";
     document.body.style.backgroundAttachment = "fixed";
   }
+
+  emitAppLayoutScaleChange();
 }

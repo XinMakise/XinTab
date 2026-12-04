@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { History } from "lucide-react";
 
+import { getRuntimeRecentVisitsCardScale } from "@/shared/lib/appScale";
+import { useViewportMetrics } from "@/shared/lib/hooks/useViewportMetrics";
 import { RecentVisitCard } from "@/features/recent-visits/ui/RecentVisitCard";
 import {
   estimateRecentVisitsContentWidth,
@@ -23,50 +25,67 @@ export function RecentVisitsSection({
   onRemoveItem?: (itemId: string) => void;
 }) {
   const sectionRef = useRef<HTMLElement | null>(null);
+  const { width: viewportWidth, version: layoutScaleVersion } = useViewportMetrics();
   const [containerWidth, setContainerWidth] = useState(() =>
     estimateRecentVisitsContentWidth(typeof window === "undefined" ? undefined : window.innerWidth),
   );
   const normalizedCardSize = normalizeRecentVisitsCardSize(cardSize);
   const normalizedRows = normalizeRecentVisitsRows(rows);
-  const minColumnWidth = getRecentVisitsMinColumnWidth(normalizedCardSize);
-  const visibleCount = getRecentVisitsVisibleCount(containerWidth, normalizedRows, normalizedCardSize);
+  const recentVisitsLayoutScale = getRuntimeRecentVisitsCardScale();
+  const minColumnWidth = getRecentVisitsMinColumnWidth(
+    normalizedCardSize,
+    recentVisitsLayoutScale,
+  );
+  const visibleCount = getRecentVisitsVisibleCount(
+    containerWidth,
+    normalizedRows,
+    normalizedCardSize,
+    recentVisitsLayoutScale,
+  );
   const visibleItems = items.slice(0, visibleCount);
 
   useLayoutEffect(() => {
+    const node = sectionRef.current;
     const updateWidth = () => {
       setContainerWidth(
-        sectionRef.current?.clientWidth ||
-          estimateRecentVisitsContentWidth(typeof window === "undefined" ? undefined : window.innerWidth),
+        node?.clientWidth ||
+          estimateRecentVisitsContentWidth(
+            viewportWidth,
+          ),
       );
     };
 
     updateWidth();
-    if (typeof window === "undefined") return;
+    if (!node || typeof ResizeObserver === "undefined") return;
 
-    window.addEventListener("resize", updateWidth);
-    return () => window.removeEventListener("resize", updateWidth);
-  }, []);
+    // Layout/sidebar changes (e.g. switching top/left layout or dragging the
+    // category width) do not necessarily resize the viewport.
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [items.length, layoutScaleVersion, viewportWidth]);
 
   if (!items.length) return null;
 
   return (
-    <section ref={sectionRef} className="mb-6 space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-2 text-sm font-semibold">
-          <History className="h-4 w-4 text-primary" />
-          <span>最近访问网站</span>
-        </div>
-      </div>
+    <section ref={sectionRef} aria-labelledby="recent-visits-heading" className="mb-8 space-y-3">
+      <h2 id="recent-visits-heading" className="section-heading">
+        <History className="h-4 w-4 text-primary" aria-hidden="true" />
+        <span>最近访问网站</span>
+      </h2>
 
       <div
         className="grid gap-3"
-        style={{ gridTemplateColumns: `repeat(auto-fit, minmax(${minColumnWidth}px, 1fr))` }}
+        style={{
+          gridTemplateColumns: `repeat(auto-fit, minmax(${minColumnWidth}px, 1fr))`,
+        }}
       >
         {visibleItems.map((item) => (
           <RecentVisitCard
             key={item.id}
             item={item}
             cardSize={normalizedCardSize}
+            layoutScale={recentVisitsLayoutScale}
             onRemove={onRemoveItem}
           />
         ))}
@@ -74,5 +93,3 @@ export function RecentVisitsSection({
     </section>
   );
 }
-
-

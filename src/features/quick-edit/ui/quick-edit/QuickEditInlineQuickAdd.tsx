@@ -1,12 +1,14 @@
 import { Link as LinkIcon } from "lucide-react";
 
 import { Input } from "@/shared/ui/primitives/input";
+import { isImeComposing } from "@/shared/lib/keyboard";
+import { MAX_URL_LENGTH } from "@/shared/lib/limits";
 import { useQuickEditInlineAddState } from "@/features/quick-edit/model/useQuickEditInlineAddState";
 import type { SiteLink } from "@/shared/types/link";
 
 type QuickEditInlineQuickAddProps = {
   categoryId: string;
-  onAdd: (categoryId: string, link: SiteLink) => void;
+  onAdd: (categoryId: string, link: SiteLink) => boolean | void;
 };
 
 export function QuickEditInlineQuickAdd({
@@ -24,8 +26,10 @@ export function QuickEditInlineQuickAdd({
       <Input
         ref={inputRef}
         value={value}
+        maxLength={MAX_URL_LENGTH}
         onChange={(event) => setValue(event.target.value)}
         onKeyDown={(event) => {
+          if (isImeComposing(event)) return;
           if (event.key === "Enter") submit();
         }}
         placeholder="粘贴 URL 回车快速添加…"

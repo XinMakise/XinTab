@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { Plus, Settings } from "lucide-react";
 import {
   SortableContext,
   horizontalListSortingStrategy,
@@ -18,6 +18,8 @@ import {
   DialogTrigger,
 } from "@/shared/ui/primitives/dialog";
 import { Input } from "@/shared/ui/primitives/input";
+import { isImeComposing } from "@/shared/lib/keyboard";
+import { MAX_CATEGORY_NAME_LENGTH } from "@/shared/lib/limits";
 import { Label } from "@/shared/ui/primitives/label";
 import type { Category } from "@/shared/types/category";
 
@@ -36,6 +38,7 @@ type ManualNavCategoryBarProps = {
   onAddCategoryDialogOpenChange: (open: boolean) => void;
   onNewCategoryNameChange: (value: string) => void;
   onSubmitNewCategory: () => void;
+  onOpenSettings?: () => void;
 };
 
 export function ManualNavCategoryBar({
@@ -53,6 +56,7 @@ export function ManualNavCategoryBar({
   onAddCategoryDialogOpenChange,
   onNewCategoryNameChange,
   onSubmitNewCategory,
+  onOpenSettings,
 }: ManualNavCategoryBarProps) {
   const strategy =
     layout === "left"
@@ -87,46 +91,72 @@ export function ManualNavCategoryBar({
               />
             ))}
 
-            <Dialog open={addCategoryDialogOpen} onOpenChange={onAddCategoryDialogOpenChange}>
-              <DialogTrigger asChild>
-                <Button variant="secondary" size="default" aria-label="添加分类">
-                  <Plus className="h-4 w-4" />
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>添加分类</DialogTitle>
-                  <DialogDescription>输入新分类的名称</DialogDescription>
-                </DialogHeader>
-                <div className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="category-name">分类名称</Label>
-                    <Input
-                      id="category-name"
-                      placeholder="例如：开发 / 学习"
-                      value={newCategoryName}
-                      onChange={(event) => onNewCategoryNameChange(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") onSubmitNewCategory();
-                      }}
-                    />
+            <div
+              className={
+                layout === "left"
+                  ? "w-full space-y-2 p-1"
+                  : "flex shrink-0 flex-col items-start gap-2"
+              }
+            >
+              <Dialog open={addCategoryDialogOpen} onOpenChange={onAddCategoryDialogOpenChange}>
+                <DialogTrigger asChild>
+                  <Button
+                    variant="secondary"
+                    size="default"
+                    className={layout === "left" ? "w-full justify-center" : undefined}
+                    aria-label="添加分类"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>添加分类</DialogTitle>
+                    <DialogDescription>输入新分类的名称</DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="category-name">分类名称</Label>
+                      <Input
+                        id="category-name"
+                        placeholder="例如：开发 / 学习"
+                        maxLength={MAX_CATEGORY_NAME_LENGTH}
+                        value={newCategoryName}
+                        onChange={(event) => onNewCategoryNameChange(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (isImeComposing(event)) return;
+                          if (event.key === "Enter") onSubmitNewCategory();
+                        }}
+                      />
+                    </div>
                   </div>
-                </div>
-                <DialogFooter>
-                  <Button variant="secondary" onClick={() => onAddCategoryDialogOpenChange(false)}>
-                    取消
-                  </Button>
-                  <Button onClick={onSubmitNewCategory} disabled={!newCategoryName.trim()}>
-                    添加
-                  </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
+                  <DialogFooter>
+                    <Button variant="secondary" onClick={() => onAddCategoryDialogOpenChange(false)}>
+                      取消
+                    </Button>
+                    <Button onClick={onSubmitNewCategory} disabled={!newCategoryName.trim()}>
+                      添加
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+
+              {onOpenSettings ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="default"
+                  className={layout === "left" ? "w-full justify-center xl:hidden" : "xl:hidden"}
+                  aria-label="设置"
+                  onClick={onOpenSettings}
+                >
+                  <Settings className="h-4 w-4" />
+                </Button>
+              ) : null}
+            </div>
           </div>
         )}
       </CategoryBarDropZone>
     </SortableContext>
   );
 }
-
-

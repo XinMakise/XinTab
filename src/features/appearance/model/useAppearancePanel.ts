@@ -4,15 +4,13 @@ import { toast } from "@/shared/ui/primitives/use-toast";
 
 import {
   APPEARANCE_BG_KEY,
-  getBackgroundImageDataUrl,
-  removeBackgroundImage,
-  setBackgroundImageDataUrl,
 } from "../lib/backgroundImageStore";
 import {
   getCurrentAppearance,
+  getCurrentBackgroundImageDataUrl,
   defaultAppearance,
-  loadAppearance,
-  saveAppearance,
+  hydrateAppearance,
+  persistAppearance,
   setCurrentAppearance,
   subscribeAppearance,
   type AppearanceSettings,
@@ -51,28 +49,24 @@ export function useAppearancePanel() {
 
   useEffect(() => {
     let cancelled = false;
-
-    void (async () => {
-      try {
-        const loaded = await loadAppearance();
+    void hydrateAppearance()
+      .then((snapshot) => {
         if (cancelled) return;
-
-        const bgKey = loaded.backgroundImageKey ?? null;
-        const bg = bgKey ? await getBackgroundImageDataUrl(bgKey) : null;
-        if (cancelled) return;
-
-        setBgPreview(bg);
-        bgPreviewRef.current = bg;
-
-        await setCurrentAppearance(loaded, { persist: false, backgroundImageDataUrl: bg });
-      } catch (error) {
-        console.warn("Failed to load appearance", error);
-      }
-    })();
-
+        setBgPreview(snapshot.backgroundImageDataUrl);
+        bgPreviewRef.current = snapshot.backgroundImageDataUrl;
+      })
+      .catch((error) => console.warn("Failed to load appearance", error));
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  const preview = useCallback((next: AppearanceSettings) => {
+    void hydrateAppearance().then(() => {
+      void setCurrentAppearance(next, { persist: false });
+    }).catch((error) => {
+      console.warn("Failed to hydrate appearance before preview", error);
+    });
   }, []);
 
   const persist = useCallback(async (
@@ -87,23 +81,17 @@ export function useAppearancePanel() {
       backgroundImageKey: bgTouched ? (bg ? APPEARANCE_BG_KEY : null) : next.backgroundImageKey,
     };
 
-    void setCurrentAppearance(toSave, {
-      persist: false,
-      ...(bgTouched ? { backgroundImageDataUrl: bg } : {}),
-    });
-
     if (bgTouched) {
       bgPreviewRef.current = bg;
       setBgPreview(bg);
     }
 
     try {
-      if (bgTouched) {
-        if (bg) await setBackgroundImageDataUrl(APPEARANCE_BG_KEY, bg);
-        else await removeBackgroundImage(APPEARANCE_BG_KEY);
-      }
-      await saveAppearance(toSave);
+      await persistAppearance(toSave, bgTouched ? { backgroundImageDataUrl: bg } : undefined);
     } catch (error) {
+      const restoredBg = getCurrentBackgroundImageDataUrl();
+      bgPreviewRef.current = restoredBg;
+      setBgPreview(restoredBg);
       console.warn("Failed to auto-save appearance", error);
       toast({
         title: "外观保存失败",
@@ -162,6 +150,7 @@ export function useAppearancePanel() {
     bgPreview,
     bgInputId,
     bgInputRef,
+    preview,
     persist,
     openBackgroundPicker,
     removeBackground,

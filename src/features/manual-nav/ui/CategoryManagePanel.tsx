@@ -14,6 +14,7 @@ import { Button } from "@/shared/ui/primitives/button";
 import { Card } from "@/shared/ui/primitives/card";
 import { Input } from "@/shared/ui/primitives/input";
 import { Label } from "@/shared/ui/primitives/label";
+import { isImeComposing } from "@/shared/lib/keyboard";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -234,10 +235,12 @@ export function CategoryManagePanel({
                 <div className="flex gap-2">
                   <Input
                     id="new-category"
+                    maxLength={100}
                     value={name}
                     placeholder="例如：开发 / 学习"
                     onChange={(e) => setName(e.target.value)}
                     onKeyDown={(e) => {
+                      if (isImeComposing(e)) return;
                       if (e.key === "Enter") create();
                     }}
                   />

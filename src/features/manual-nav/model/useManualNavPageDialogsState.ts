@@ -8,7 +8,7 @@ import { ManualNavPageDialogs } from "../ui/ManualNavPageDialogs";
 type EditingLinkState = { categoryId: string; link: SiteLink } | null;
 
 type UseManualNavPageDialogsStateOptions = {
-  onSaveLink: (categoryId: string, updatedLink: SiteLink) => void;
+  onSaveLink: (categoryId: string, updatedLink: SiteLink) => boolean | void;
 };
 
 export function useManualNavPageDialogsState({

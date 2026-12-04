@@ -1,5 +1,7 @@
 import { Button } from "@/shared/ui/primitives/button";
 import { Input } from "@/shared/ui/primitives/input";
+import { isImeComposing } from "@/shared/lib/keyboard";
+import { MAX_CATEGORY_NAME_LENGTH } from "@/shared/lib/limits";
 
 type QuickEditCreateCategoryRowProps = {
   value: string;
@@ -19,9 +21,11 @@ export function QuickEditCreateCategoryRow({
       <Input
         placeholder="新分类名称"
         className="h-8 text-xs"
+        maxLength={MAX_CATEGORY_NAME_LENGTH}
         value={value}
         onChange={(event) => onValueChange(event.target.value)}
         onKeyDown={(event) => {
+          if (isImeComposing(event)) return;
           if (event.key === "Enter") onSubmit();
           if (event.key === "Escape") onCancel();
         }}

@@ -1,7 +1,8 @@
 import { useCallback, useMemo } from "react";
 import type { Dispatch, SetStateAction } from "react";
 
-import { extractSiteName } from "@/entities/link";
+import { extractSiteName, isSameSiteUrl } from "@/entities/link";
+import { MAX_CATEGORY_NAME_LENGTH, MAX_LINK_TITLE_LENGTH } from "@/shared/lib/limits";
 import { toast } from "@/shared/ui/primitives/use-toast";
 import type { Category } from "@/shared/types/category";
 import type { ManualNavState } from "@/shared/types/manual-nav";
@@ -28,7 +29,7 @@ export function useManualNavCategories({
   }, [state.categories]);
 
   const createCategory = useCallback((name: string) => {
-    const nextName = name.trim();
+    const nextName = Array.from(name.trim()).slice(0, MAX_CATEGORY_NAME_LENGTH).join("");
     if (!nextName) return;
 
     const id = `cat_${crypto.randomUUID()}`;
@@ -40,20 +41,16 @@ export function useManualNavCategories({
   }, [setActiveCategoryId, setState]);
 
   const deleteCategory = useCallback((id: string) => {
-    setState((prev) => {
-      const nextCategories = prev.categories.filter((category) => category.id !== id);
-
-      setActiveCategoryId((prevId) => {
-        if (prevId !== id) return prevId;
-        return nextCategories[0]?.id ?? prevId;
-      });
-
-      return { ...prev, categories: nextCategories };
+    const remaining = state.categories.filter((category) => category.id !== id);
+    setState((prev) => ({ ...prev, categories: remaining }));
+    setActiveCategoryId((prevId) => {
+      if (prevId !== id) return prevId;
+      return remaining[0]?.id ?? prevId;
     });
-  }, [setActiveCategoryId, setState]);
+  }, [setActiveCategoryId, setState, state.categories]);
 
   const renameCategory = useCallback((id: string, newName: string) => {
-    const nextName = newName.trim();
+    const nextName = Array.from(newName.trim()).slice(0, MAX_CATEGORY_NAME_LENGTH).join("");
     if (!nextName) return;
 
     setState((prev) => ({
@@ -64,27 +61,26 @@ export function useManualNavCategories({
     }));
   }, [setState]);
 
-  const onAddLink = useCallback((categoryId: string, link: SiteLink) => {
-    setState((prev) => {
-      const category = prev.categories.find((item) => item.id === categoryId);
-      if (!category) return prev;
+  const onAddLink = useCallback((categoryId: string, link: SiteLink): boolean => {
+    const category = state.categories.find((item) => item.id === categoryId);
+    if (!category) return false;
 
-      if (category.links.some((item) => item.url === link.url)) {
-        toast({
-          title: "已存在",
-          description: "该分类里已有相同 URL。",
-        });
-        return prev;
-      }
+    if (category.links.some((item) => isSameSiteUrl(item.url, link.url))) {
+      toast({
+        title: "已存在",
+        description: "该分类里已有相同 URL。",
+      });
+      return false;
+    }
 
-      return {
-        ...prev,
-        categories: prev.categories.map((item) =>
-          item.id === categoryId ? { ...item, links: [...item.links, link] } : item,
-        ),
-      };
-    });
-  }, [setState]);
+    setState((prev) => ({
+      ...prev,
+      categories: prev.categories.map((item) =>
+        item.id === categoryId ? { ...item, links: [...item.links, link] } : item,
+      ),
+    }));
+    return true;
+  }, [setState, state.categories]);
 
   const onRemoveLink = useCallback((categoryId: string, linkId: string) => {
     setState((prev) => ({
@@ -97,23 +93,42 @@ export function useManualNavCategories({
     }));
   }, [setState]);
 
-  const onUpdateLink = useCallback((categoryId: string, updatedLink: SiteLink) => {
+  const onUpdateLink = useCallback((categoryId: string, updatedLink: SiteLink): boolean => {
+    const category = state.categories.find((item) => item.id === categoryId);
+    if (!category) return false;
+
+    if (
+      category.links.some(
+        (link) => link.id !== updatedLink.id && isSameSiteUrl(link.url, updatedLink.url),
+      )
+    ) {
+      toast({
+        title: "已存在",
+        description: "该分类里已有相同 URL。",
+      });
+      return false;
+    }
+
     setState((prev) => ({
       ...prev,
-      categories: prev.categories.map((category) =>
-        category.id === categoryId
+      categories: prev.categories.map((item) =>
+        item.id === categoryId
           ? {
-              ...category,
-              links: category.links.map((link) =>
+              ...item,
+              links: item.links.map((link) =>
                 link.id === updatedLink.id ? updatedLink : link,
               ),
             }
-          : category,
+          : item,
       ),
     }));
-  }, [setState]);
+    return true;
+  }, [setState, state.categories]);
 
   const onUpdateLinkTitle = useCallback((linkId: string, categoryId: string, newTitle: string) => {
+    const nextTitle = Array.from(newTitle.trim()).slice(0, MAX_LINK_TITLE_LENGTH).join("");
+    if (!nextTitle) return;
+
     setState((prev) => ({
       ...prev,
       categories: prev.categories.map((category) =>
@@ -121,7 +136,7 @@ export function useManualNavCategories({
           ? {
               ...category,
               links: category.links.map((link) =>
-                link.id === linkId ? { ...link, title: newTitle } : link,
+                link.id === linkId ? { ...link, title: nextTitle } : link,
               ),
             }
           : category,
@@ -134,58 +149,44 @@ export function useManualNavCategories({
     visit: RecentVisitItem,
     insertIndex?: number,
   ) => {
-    let duplicateCategoryName: string | null = null;
-    let addedCategoryName: string | null = null;
+    const category = state.categories.find((item) => item.id === categoryId);
+    if (!category) return;
 
-    setState((prev) => {
-      const category = prev.categories.find((item) => item.id === categoryId);
-      if (!category) return prev;
-
-      if (category.links.some((link) => link.url === visit.url)) {
-        duplicateCategoryName = category.name;
-        return prev;
-      }
-
-      addedCategoryName = category.name;
-
-      const newLink = {
-        id: crypto.randomUUID(),
-        title: visit.title.trim() || extractSiteName(visit.url),
-        url: visit.url,
-      };
-
-      const clampedIndex =
-        typeof insertIndex === "number"
-          ? Math.max(0, Math.min(insertIndex, category.links.length))
-          : category.links.length;
-
-      const nextLinks = [...category.links];
-      nextLinks.splice(clampedIndex, 0, newLink);
-
-      return {
-        ...prev,
-        categories: prev.categories.map((item) =>
-          item.id === categoryId ? { ...item, links: nextLinks } : item,
-        ),
-      };
-    });
-
-    if (duplicateCategoryName) {
+    if (category.links.some((link) => isSameSiteUrl(link.url, visit.url))) {
       toast({
         title: "已存在",
-        description: `「${duplicateCategoryName}」中已有相同 URL。`,
+        description: `「${category.name}」中已有相同 URL。`,
       });
       return;
     }
 
-    if (addedCategoryName) {
-      setActiveCategoryId(categoryId);
-      toast({
-        title: "已添加",
-        description: `已加入「${addedCategoryName}」`,
-      });
-    }
-  }, [setActiveCategoryId, setState]);
+    const newLink = {
+      id: crypto.randomUUID(),
+      title: (visit.title.trim() || extractSiteName(visit.url)).slice(0, MAX_LINK_TITLE_LENGTH),
+      url: visit.url,
+    };
+
+    const clampedIndex =
+      typeof insertIndex === "number"
+        ? Math.max(0, Math.min(insertIndex, category.links.length))
+        : category.links.length;
+
+    setState((prev) => ({
+      ...prev,
+      categories: prev.categories.map((item) => {
+        if (item.id !== categoryId) return item;
+        const nextLinks = [...item.links];
+        nextLinks.splice(clampedIndex, 0, newLink);
+        return { ...item, links: nextLinks };
+      }),
+    }));
+
+    setActiveCategoryId(categoryId);
+    toast({
+      title: "已添加",
+      description: `已加入「${category.name}」`,
+    });
+  }, [setActiveCategoryId, setState, state.categories]);
 
   const handleDeleteCategoryFromSettings = useCallback((id: string) => {
     if (state.categories.length <= 1) {

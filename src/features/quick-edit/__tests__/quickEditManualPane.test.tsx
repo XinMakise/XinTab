@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 
 import { QuickEditManualPane } from "@/features/quick-edit/ui/QuickEditManualPane";
 import { qeManualCategoryId, qeNavLinkId } from "@/shared/lib/dnd/dndUtils";
@@ -18,6 +18,32 @@ const props = {
 };
 
 describe("QuickEditManualPane", () => {
+  it("asks for confirmation before deleting a category", () => {
+    const onDeleteCategory = vi.fn();
+
+    render(
+      <QuickEditManualPane
+        {...props}
+        onDeleteCategory={onDeleteCategory}
+        open
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "删除分类 Development" }));
+    expect(onDeleteCategory).not.toHaveBeenCalled();
+
+    const dialog = screen.getByRole("alertdialog");
+    expect(within(dialog).getByText("确认删除分类？")).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+    expect(onDeleteCategory).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "删除分类 Development" }));
+    const confirmDialog = screen.getByRole("alertdialog");
+    fireEvent.click(within(confirmDialog).getByRole("button", { name: "删除" }));
+
+    expect(onDeleteCategory).toHaveBeenCalledWith("dev");
+  });
+
   it("renders categories and search UI", () => {
     render(<QuickEditManualPane {...props} open />);
 

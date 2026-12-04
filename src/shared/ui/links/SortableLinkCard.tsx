@@ -4,7 +4,8 @@ import { useSortable } from "@dnd-kit/sortable";
 import { useDndContext } from "@dnd-kit/core";
 
 import type { SiteLink } from "@/shared/types/link";
-import { LinkCardContent } from "@/shared/ui/links/LinkCard";
+import { LinkCardContent } from "@/shared/ui/links/LinkCardContent";
+import { LINK_CARD_ICON_ONLY_SIZE } from "@/shared/ui/links/linkCardLayout";
 import { cn } from "@/shared/lib/cn";
 import { standardPageCardAnimateLayoutChanges } from "@/shared/ui/links/sortableLinkCardAnimateLayoutChanges";
 
@@ -13,11 +14,15 @@ export const SortableLinkCard = React.memo(function SortableLinkCard({
   link,
   onRemove,
   onEdit,
+  iconOnly = false,
+  iconOnlySize = LINK_CARD_ICON_ONLY_SIZE,
 }: {
   id: string;
   link: SiteLink;
   onRemove?: (id: string) => void;
   onEdit?: (link: SiteLink) => void;
+  iconOnly?: boolean;
+  iconOnlySize?: number;
 }) {
   const { active } = useDndContext();
   const isAnyDragging = !!active;
@@ -43,6 +48,17 @@ export const SortableLinkCard = React.memo(function SortableLinkCard({
     zIndex: isDragging ? 50 : undefined,
     backgroundColor: "hsl(var(--card) / var(--app-card-opacity, 1))",
     touchAction: "none",
+    ...(iconOnly
+      ? {
+          width: `${iconOnlySize}px`,
+          minWidth: `${iconOnlySize}px`,
+          maxWidth: `${iconOnlySize}px`,
+          height: `${iconOnlySize}px`,
+          minHeight: `${iconOnlySize}px`,
+          maxHeight: `${iconOnlySize}px`,
+          justifySelf: "center",
+        }
+      : {}),
   };
 
   return (
@@ -50,20 +66,22 @@ export const SortableLinkCard = React.memo(function SortableLinkCard({
       ref={setNodeRef}
       style={style}
       className={cn(
-        "rounded-lg border bg-card text-card-foreground shadow-sm",
-        "group relative overflow-hidden p-3",
-        isDragging && "border-dashed border-primary/50 bg-primary/5",
-        isDragging && "ring-2 ring-primary/30",
+        "group relative overflow-hidden rounded-lg border bg-card text-card-foreground shadow-sm",
+        iconOnly ? "p-0" : "p-3",
+        // 拖拽进行中 transform 由 dnd-kit 接管，暂停 hover 抬升避免抖动。
+        !isAnyDragging && "interactive-card cursor-grab active:cursor-grabbing",
+        isDragging && "border-dashed border-primary/50 bg-primary/5 ring-2 ring-primary/30",
       )}
       {...attributes}
       {...listeners}
     >
-      <div className={cn(isDragging && "invisible")}>
+      <div className={cn(iconOnly && "h-full w-full", isDragging && "invisible")}>
         <LinkCardContent
           link={link}
           onRemove={onRemove}
           onEdit={onEdit}
           isDragging={isAnyDragging}
+          iconOnly={iconOnly}
         />
       </div>
     </div>

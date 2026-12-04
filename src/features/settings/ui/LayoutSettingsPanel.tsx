@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Card } from "@/shared/ui/primitives/card";
 import { Label } from "@/shared/ui/primitives/label";
 import { Slider } from "@/shared/ui/primitives/slider";
+import { toast } from "@/shared/ui/primitives/use-toast";
 import {
   AccordionContent,
   AccordionItem,
@@ -16,9 +17,11 @@ import {
   SelectValue,
 } from "@/shared/ui/primitives/select";
 import {
+  LAYOUT_DENSITY_OPTIONS,
   getCurrentAppearance,
-  loadAppearance,
-  saveAppearance,
+  hydrateAppearance,
+  normalizeLayoutDensity,
+  persistAppearance,
   setCurrentAppearance,
   subscribeAppearance,
   type AppearanceSettings,
@@ -57,33 +60,29 @@ function useAppearanceLayoutSettings() {
   useEffect(() => subscribeAppearance(setAppearance), []);
 
   useEffect(() => {
-    let cancelled = false;
-
-    void loadAppearance()
-      .then((loaded) => {
-        if (cancelled) return;
-        void setCurrentAppearance(loaded, { persist: false });
-      })
-      .catch((error) => {
-        console.warn("Failed to load appearance layout settings", error);
-      });
-
-    return () => {
-      cancelled = true;
-    };
+    void hydrateAppearance().catch((error) => {
+      console.warn("Failed to load appearance layout settings", error);
+    });
   }, []);
 
   const persist = useCallback(async (next: AppearanceSettings) => {
-    void setCurrentAppearance(next, { persist: false });
-
     try {
-      await saveAppearance(next);
+      await persistAppearance(next);
     } catch (error) {
       console.warn("Failed to save appearance layout settings", error);
+      toast({
+        title: "外观设置保存失败",
+        description: error instanceof Error ? error.message : "浏览器存储不可用",
+        variant: "destructive",
+      });
     }
   }, []);
 
-  return { appearance, persist };
+  const preview = useCallback((next: AppearanceSettings) => {
+    void setCurrentAppearance(next, { persist: false });
+  }, []);
+
+  return { appearance, preview, persist };
 }
 
 function LayoutSliderField({
@@ -96,6 +95,7 @@ function LayoutSliderField({
   disabled = false,
   helperText,
   onValueChange,
+  onValueCommit,
 }: {
   label: string;
   displayValue: string;
@@ -106,6 +106,7 @@ function LayoutSliderField({
   disabled?: boolean;
   helperText?: string;
   onValueChange: (value: number) => void;
+  onValueCommit?: (value: number) => void;
 }) {
   return (
     <div className="space-y-2">
@@ -120,6 +121,9 @@ function LayoutSliderField({
         step={step}
         disabled={disabled}
         onValueChange={(next) => onValueChange(next[0] ?? value)}
+        onValueCommit={onValueCommit
+          ? (next) => onValueCommit(next[0] ?? value)
+          : undefined}
       />
       {helperText ? (
         <p className="text-xs text-muted-foreground">{helperText}</p>
@@ -143,13 +147,17 @@ export function LayoutSettingsPanel({
   columnsPerRow?: number;
   onColumnsPerRowChange?: (columns: number) => void;
 }) {
-  const { appearance, persist } = useAppearanceLayoutSettings();
+  const { appearance, preview, persist } = useAppearanceLayoutSettings();
 
   if (!onLayoutChange) return null;
 
   const normalizedColumnsPerRow = normalizeColumnsPerRow(columnsPerRow);
   const normalizedVisibleRows = normalizeVisibleRows(maxVisibleRows);
   const normalizedLeftCategoryWidth = normalizeLeftCategoryWidth(appearance.leftCategoryWidthPx);
+  const layoutDensity = normalizeLayoutDensity(appearance.layoutDensity);
+  const densityDescription = LAYOUT_DENSITY_OPTIONS.find(
+    (option) => option.value === layoutDensity,
+  )?.description;
   const rowsDisabled = layout !== "all";
   const leftWidthDisabled = layout !== "left";
 
@@ -181,6 +189,33 @@ export function LayoutSettingsPanel({
                   <SelectItem value="all">全部分类纵向</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label>卡片密度</Label>
+              <Select
+                value={layoutDensity}
+                onValueChange={(value) =>
+                  void persist({
+                    ...appearance,
+                    layoutDensity: value as AppearanceSettings["layoutDensity"],
+                  })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="选择密度" />
+                </SelectTrigger>
+                <SelectContent>
+                  {LAYOUT_DENSITY_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {densityDescription ? (
+                <p className="text-xs text-muted-foreground">{densityDescription}</p>
+              ) : null}
             </div>
 
             {onColumnsPerRowChange ? (
@@ -219,6 +254,12 @@ export function LayoutSettingsPanel({
               disabled={leftWidthDisabled}
               helperText={leftWidthDisabled ? "切换为左侧竖向布局后生效。" : "用于控制左侧分类栏的占宽。"}
               onValueChange={(value) =>
+                preview({
+                  ...appearance,
+                  leftCategoryWidthPx: normalizeLeftCategoryWidth(value),
+                })
+              }
+              onValueCommit={(value) =>
                 void persist({
                   ...appearance,
                   leftCategoryWidthPx: normalizeLeftCategoryWidth(value),

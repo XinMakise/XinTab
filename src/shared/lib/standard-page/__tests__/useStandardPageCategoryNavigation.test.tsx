@@ -29,6 +29,9 @@ describe("useStandardPageCategoryNavigation", () => {
     expect(result.current.activeItem?.id).toBe("cat-a");
     expect(onChange).toHaveBeenCalledWith("cat-a");
     expect(useWheelCategorySwitch).toHaveBeenCalled();
+
+    const lastCall = vi.mocked(useWheelCategorySwitch).mock.calls.at(-1);
+    expect(lastCall?.[0].containerRef).toBe(result.current.categoryBarRef);
   });
 
   it("scrolls the selected item into view when navigation changes", () => {

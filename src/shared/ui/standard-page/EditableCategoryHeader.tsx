@@ -1,5 +1,7 @@
 import { Button } from "@/shared/ui/primitives/button";
 import { Input } from "@/shared/ui/primitives/input";
+import { isImeComposing } from "@/shared/lib/keyboard";
+import { MAX_CATEGORY_NAME_LENGTH } from "@/shared/lib/limits";
 
 type EditableCategoryHeaderProps = {
   categoryId: string;
@@ -26,9 +28,11 @@ export function EditableCategoryHeader({
         <Input
           autoFocus
           defaultValue={name}
+          maxLength={MAX_CATEGORY_NAME_LENGTH}
           className="h-9 w-auto min-w-[80px] max-w-[200px]"
           onBlur={(event) => onFinishEdit(categoryId, event.target.value)}
           onKeyDown={(event) => {
+            if (isImeComposing(event)) return;
             if (event.key === "Enter") {
               onFinishEdit(categoryId, event.currentTarget.value);
             } else if (event.key === "Escape") {

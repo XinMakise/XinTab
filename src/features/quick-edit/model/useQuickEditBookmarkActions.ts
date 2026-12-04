@@ -17,7 +17,7 @@ import type { SiteLink } from "@/shared/types/link";
 type UseQuickEditBookmarkActionsOptions = {
   open: boolean;
   categories: Category[];
-  onAddLink: (categoryId: string, link: SiteLink) => void;
+  onAddLink: (categoryId: string, link: SiteLink) => boolean | void;
   refreshBookmarkOverview: () => Promise<unknown> | void;
 };
 
@@ -90,11 +90,12 @@ export function useQuickEditBookmarkActions({
       return;
     }
 
-    onAddLink(resolution.categoryId, {
+    const added = onAddLink(resolution.categoryId, {
       id: crypto.randomUUID(),
       title: link.title,
       url: link.url,
     });
+    if (added === false) return;
     toast({ title: `已添加到「${resolution.categoryName}」` });
   }, [categories, onAddLink]);
 

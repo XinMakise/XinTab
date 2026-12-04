@@ -1,4 +1,4 @@
-import { getCurrentAppearance } from "@/features/appearance";
+import { useCategoryContainerEnabled } from "@/features/appearance";
 import { ChevronDown } from "lucide-react";
 
 import { CategoryLinksPanel } from "@/shared/ui/standard-page/CategoryLinksPanel";
@@ -39,7 +39,7 @@ export function CategorySectionList({
   enableCustomIcon = true,
   highlightWhenOver = false,
 }: CategorySectionListProps) {
-  const categoryContainerEnabled = getCurrentAppearance().categoryContainerEnabled;
+  const categoryContainerEnabled = useCategoryContainerEnabled();
 
   return (
     <div className="space-y-6">
@@ -63,7 +63,7 @@ export function CategorySectionList({
 
             <div
               className={cn(
-                categoryContainerEnabled && "rounded-lg border bg-card text-card-foreground shadow-sm p-4",
+                categoryContainerEnabled && "rounded-lg border bg-card p-4 text-card-foreground shadow-sm transition-colors duration-200",
               )}
               style={
                 categoryContainerEnabled

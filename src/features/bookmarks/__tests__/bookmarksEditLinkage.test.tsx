@@ -191,7 +191,7 @@ describe("bookmarks edit linkage", () => {
     });
 
     expect(updateBookmarkMock).toHaveBeenCalledWith("bookmark-1", { title: "Docs Updated" });
-    expect(moveBookmarkMock).toHaveBeenCalledWith("bookmark-1", { parentId: "folder-2" });
+    expect(moveBookmarkMock).toHaveBeenCalledWith("bookmark-1", { parentId: "folder-2", index: 0 });
     expect(moveBookmarkMock).toHaveBeenCalledWith("bookmark-1", { parentId: "folder-2", index: 1 });
     expect(removeBookmarkMock).toHaveBeenCalledWith("bookmark-1");
   });

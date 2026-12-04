@@ -38,9 +38,16 @@ import {
 
 } from "@/shared/ui/primitives/select";
 
+import { useDebouncedCallback } from "@/shared/lib/hooks/useDebounce";
 import { SURFACE_MATERIAL_OPTIONS } from "@/shared/lib/surfaceMaterial";
 
 import {
+
+  UI_SCALE_MAX,
+
+  UI_SCALE_MIN,
+
+  UI_SCALE_MODE_OPTIONS,
 
   appearancePresets,
 
@@ -70,6 +77,8 @@ function AppearanceSlider({
 
   onValueChange,
 
+  onValueCommit,
+
 }: {
 
   label: string;
@@ -85,6 +94,8 @@ function AppearanceSlider({
   step: number;
 
   onValueChange: (v: number) => void;
+
+  onValueCommit: (v: number) => void;
 
 }) {
 
@@ -111,6 +122,8 @@ function AppearanceSlider({
         step={step}
 
         onValueChange={(v) => onValueChange(v[0] ?? value)}
+
+        onValueCommit={(v) => onValueCommit(v[0] ?? value)}
 
       />
 
@@ -298,6 +311,8 @@ export function AppearancePanel() {
 
     bgInputRef,
 
+    preview,
+
     persist,
 
     openBackgroundPicker,
@@ -310,9 +325,35 @@ export function AppearancePanel() {
 
   } = useAppearancePanel();
 
+  // Color inputs fire continuously while the native picker is dragged; keep the
+  // visual preview immediate but debounce the storage write.
+  const persistColorDebounced = useDebouncedCallback((next: AppearanceSettings) => {
+    void persist(next);
+  }, 300);
+
+  const previewCustomColor = (
+    key: "backgroundHex" | "foregroundHex" | "primaryHex",
+    value: string,
+  ) => {
+    const next: AppearanceSettings = {
+      ...appearance,
+      custom: { ...appearance.custom, [key]: value },
+    };
+    preview(next);
+    persistColorDebounced(next);
+  };
+
   const presetOptions = useMemo(() => appearancePresets, []);
 
   const canShowCustom = appearance.mode === "custom";
+
+  const uiScaleMode = appearance.uiScaleMode ?? "auto";
+
+  const uiScaleModeDescription = UI_SCALE_MODE_OPTIONS.find(
+
+    (option) => option.value === uiScaleMode,
+
+  )?.description;
 
 
 
@@ -454,17 +495,7 @@ export function AppearancePanel() {
 
                         value={appearance.custom.backgroundHex}
 
-                        onChange={(e) =>
-
-                          void persist({
-
-                            ...appearance,
-
-                            custom: { ...appearance.custom, backgroundHex: e.target.value },
-
-                          })
-
-                        }
+                        onChange={(e) => previewCustomColor("backgroundHex", e.target.value)}
 
                         aria-label="选择背景色"
 
@@ -484,17 +515,7 @@ export function AppearancePanel() {
 
                         value={appearance.custom.foregroundHex}
 
-                        onChange={(e) =>
-
-                          void persist({
-
-                            ...appearance,
-
-                            custom: { ...appearance.custom, foregroundHex: e.target.value },
-
-                          })
-
-                        }
+                        onChange={(e) => previewCustomColor("foregroundHex", e.target.value)}
 
                         aria-label="选择文字色"
 
@@ -514,17 +535,7 @@ export function AppearancePanel() {
 
                         value={appearance.custom.primaryHex}
 
-                        onChange={(e) =>
-
-                          void persist({
-
-                            ...appearance,
-
-                            custom: { ...appearance.custom, primaryHex: e.target.value },
-
-                          })
-
-                        }
+                        onChange={(e) => previewCustomColor("primaryHex", e.target.value)}
 
                         aria-label="选择主色"
 
@@ -554,31 +565,85 @@ export function AppearancePanel() {
 
                 step={0.05}
 
-                onValueChange={(v) => void persist({ ...appearance, radiusRem: v })}
+                onValueChange={(v) => preview({ ...appearance, radiusRem: v })}
+
+                onValueCommit={(v) => void persist({ ...appearance, radiusRem: v })}
 
               />
+
+              <div className="space-y-2">
+
+                <Label>界面缩放</Label>
+
+                <Select
+
+                  value={uiScaleMode}
+
+                  onValueChange={(v) =>
+
+                    void persist({
+
+                      ...appearance,
+
+                      uiScaleMode: v as AppearanceSettings["uiScaleMode"],
+
+                    })
+
+                  }
+
+                >
+
+                  <SelectTrigger>
+
+                    <SelectValue placeholder="选择缩放方式" />
+
+                  </SelectTrigger>
+
+                  <SelectContent>
+
+                    {UI_SCALE_MODE_OPTIONS.map((option) => (
+
+                      <SelectItem key={option.value} value={option.value}>
+
+                        {option.label}
+
+                      </SelectItem>
+
+                    ))}
+
+                  </SelectContent>
+
+                </Select>
+
+                {uiScaleModeDescription ? (
+
+                  <p className="text-xs text-muted-foreground">{uiScaleModeDescription}</p>
+
+                ) : null}
+
+              </div>
 
 
 
               <AppearanceSlider
 
-                label="字体大小"
+                label={uiScaleMode === "auto" ? "最小界面大小" : "界面大小"}
 
                 displayValue={`${Math.round(appearance.fontScale * 100)}%`}
 
                 value={appearance.fontScale}
 
-                min={0.9}
+                min={UI_SCALE_MIN}
 
-                max={1.25}
+                max={UI_SCALE_MAX}
 
                 step={0.01}
 
-                onValueChange={(v) => void persist({ ...appearance, fontScale: v })}
+                onValueChange={(v) => preview({ ...appearance, fontScale: v })}
+
+                onValueCommit={(v) => void persist({ ...appearance, fontScale: v })}
 
               />
-
-
 
               <div className="space-y-2">
 
@@ -666,6 +731,18 @@ export function AppearancePanel() {
 
                 onValueChange={(v) =>
 
+                  preview({
+
+                    ...appearance,
+
+                    cardOpacity: Math.min(1, Math.max(0, v / 100)),
+
+                  })
+
+                }
+
+                onValueCommit={(v) =>
+
                   void persist({
 
                     ...appearance,
@@ -695,6 +772,18 @@ export function AppearancePanel() {
                 step={1}
 
                 onValueChange={(v) =>
+
+                  preview({
+
+                    ...appearance,
+
+                    categoryButtonOpacity: Math.min(1, Math.max(0, v / 100)),
+
+                  })
+
+                }
+
+                onValueCommit={(v) =>
 
                   void persist({
 
@@ -782,6 +871,18 @@ export function AppearancePanel() {
 
                 onValueChange={(v) =>
 
+                  preview({
+
+                    ...appearance,
+
+                    topNavOpacity: Math.min(1, Math.max(0, v / 100)),
+
+                  })
+
+                }
+
+                onValueCommit={(v) =>
+
                   void persist({
 
                     ...appearance,
@@ -833,6 +934,18 @@ export function AppearancePanel() {
                 step={1}
 
                 onValueChange={(v) =>
+
+                  preview({
+
+                    ...appearance,
+
+                    searchBarOpacity: Math.min(1, Math.max(0, v / 100)),
+
+                  })
+
+                }
+
+                onValueCommit={(v) =>
 
                   void persist({
 

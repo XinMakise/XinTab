@@ -1,41 +1,23 @@
 import { useEffect, useState } from "react";
 
-import { getBackgroundImageDataUrl } from "../lib/backgroundImageStore";
 import {
   defaultAppearance,
-  loadAppearance,
-  setCurrentAppearance,
+  hydrateAppearance,
+  subscribeAppearanceLayoutEnvironment,
   subscribeAppearance,
   type AppearanceSettings,
 } from "../lib/appearance";
 
-let initialized = false;
-let initPromise: Promise<void> | null = null;
-
-async function initializeAppearance(): Promise<void> {
-  if (initialized) return;
-  if (initPromise) return initPromise;
-
-  initPromise = (async () => {
-    const settings = await loadAppearance();
-    const bgKey = settings.backgroundImageKey ?? null;
-    const bg = bgKey ? await getBackgroundImageDataUrl(bgKey) : null;
-    await setCurrentAppearance(settings, { persist: false, backgroundImageDataUrl: bg });
-    initialized = true;
-  })();
-
-  return initPromise;
-}
-
 export function useAppearance() {
   const [appearance, setAppearance] = useState<AppearanceSettings>(defaultAppearance);
-  const [isReady, setIsReady] = useState(initialized);
+  const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
 
-    initializeAppearance().then(() => {
+    hydrateAppearance().then((snapshot) => {
       if (!cancelled) {
+        setAppearance(snapshot.settings);
         setIsReady(true);
       }
     }).catch(() => {
@@ -55,6 +37,8 @@ export function useAppearance() {
     });
     return unsubscribe;
   }, []);
+
+  useEffect(() => subscribeAppearanceLayoutEnvironment(), []);
 
   return { appearance, isReady };
 }

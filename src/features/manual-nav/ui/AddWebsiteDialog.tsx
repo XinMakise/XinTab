@@ -22,6 +22,8 @@ import {
   SelectValue,
 } from "@/shared/ui/primitives/select";
 import { getSuggestedSiteTitle, normalizeSiteLinkIcon, normalizeSiteUrl } from "@/entities/link";
+import { MAX_LINK_TITLE_LENGTH, MAX_URL_LENGTH } from "@/shared/lib/limits";
+import { SiteCandidatePicker } from "@/features/site-candidates";
 import { shouldUseCompactAddWebsiteCard } from "@/features/manual-nav/lib/addWebsiteLayout";
 import type { Category } from "@/shared/types/category";
 import type { SiteLink, SiteLinkIcon } from "@/shared/types/link";
@@ -71,7 +73,7 @@ const AddWebsiteCard = forwardRef<HTMLDivElement, { onClick: () => void }>(
     return (
       <Card
         ref={setRefs}
-        className="group flex cursor-pointer items-center justify-center p-3 transition-colors hover:bg-accent"
+        className="group relative flex cursor-pointer items-center justify-center border-dashed p-3 transition-colors hover:bg-accent interactive-card"
         role="button"
         tabIndex={0}
         onClick={onClick}
@@ -110,14 +112,17 @@ export function AddWebsiteDialog({
   onAdd,
   trigger,
   enableCustomIcon = true,
+  candidateCatalogUrl,
 }: {
   categories: Category[];
   defaultCategoryId?: string;
-  onAdd: (categoryId: string, link: SiteLink) => void;
+  onAdd: (categoryId: string, link: SiteLink) => boolean | void;
   trigger?: React.ReactNode;
   enableCustomIcon?: boolean;
+  candidateCatalogUrl?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<"candidates" | "manual">("manual");
   const [rawUrl, setRawUrl] = useState("");
   const [title, setTitle] = useState("");
   const [titleManuallyEdited, setTitleManuallyEdited] = useState(false);
@@ -130,11 +135,16 @@ export function AddWebsiteDialog({
   const canSubmit = !!normalizedUrl && !!categoryId;
   const suggestedTitle = normalizedUrl ? getSuggestedSiteTitle(normalizedUrl) : "";
   const effectiveTitle = title.trim() || suggestedTitle;
+  const selectedCategory = useMemo(
+    () => categories.find((category) => category.id === categoryId),
+    [categories, categoryId],
+  );
 
   const onOpenChange = (v: boolean) => {
     setOpen(v);
     if (v) {
       setCategoryId(defaultCategoryId || categories[0]?.id || "");
+      setMode("manual");
     } else {
       setRawUrl("");
       setTitle("");
@@ -160,13 +170,19 @@ export function AddWebsiteDialog({
 
   const submit = () => {
     if (!canSubmit) return;
-    onAdd(categoryId, {
+    const added = onAdd(categoryId, {
       id: crypto.randomUUID(),
       url: normalizedUrl,
       title: effectiveTitle,
       icon: enableCustomIcon ? normalizeSiteLinkIcon(icon) : undefined,
     });
+    if (added === false) return;
     onOpenChange(false);
+  };
+
+  const addCandidate = (link: SiteLink) => {
+    if (!categoryId) return;
+    onAdd(categoryId, link);
   };
 
   return (
@@ -174,11 +190,11 @@ export function AddWebsiteDialog({
       <DialogTrigger asChild>
         {trigger ? trigger : <AddWebsiteCard onClick={() => onOpenChange(true)} />}
       </DialogTrigger>
-      <DialogContent className="max-h-[85vh] overflow-y-auto">
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>添加网站</DialogTitle>
           <DialogDescription>
-            输入网站信息并选择要添加到的分类
+            手动输入网站信息，或切换到推荐网站快速添加
           </DialogDescription>
         </DialogHeader>
 
@@ -199,43 +215,87 @@ export function AddWebsiteDialog({
             </Select>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="url">网址</Label>
-            <Input
-              id="url"
-              placeholder="https://example.com 或 example.com"
-              value={rawUrl}
-              onChange={(e) => handleUrlChange(e.target.value)}
-            />
+          <div className="grid grid-cols-2 rounded-md border bg-muted p-1">
+            <button
+              type="button"
+              className={`rounded-sm px-3 py-2 text-sm font-medium transition-colors ${
+                mode === "manual" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"
+              }`}
+              onClick={() => setMode("manual")}
+            >
+              手动输入
+            </button>
+            <button
+              type="button"
+              className={`rounded-sm px-3 py-2 text-sm font-medium transition-colors ${
+                mode === "candidates" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"
+              }`}
+              onClick={() => setMode("candidates")}
+            >
+              推荐网站
+            </button>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="title">名称（可选）</Label>
-            <Input
-              id="title"
-              placeholder="例如：我的工具箱"
-              value={title}
-              onChange={(e) => handleTitleChange(e.target.value)}
+          {mode === "candidates" ? (
+            <SiteCandidatePicker
+              enabled={open && mode === "candidates"}
+              catalogUrl={candidateCatalogUrl}
+              existingLinks={selectedCategory?.links ?? []}
+              canAdd={!!categoryId}
+              onAdd={addCandidate}
+              onManualInput={() => setMode("manual")}
             />
-            {suggestedTitle ? (
-              <p className="text-xs text-muted-foreground">
-                已根据网址预填，可直接修改。
-              </p>
-            ) : null}
-          </div>
+          ) : (
+            <>
+              <div className="space-y-2">
+                <Label htmlFor="url">网址</Label>
+                <Input
+                  id="url"
+                  maxLength={MAX_URL_LENGTH}
+                  placeholder="https://example.com 或 example.com"
+                  value={rawUrl}
+                  onChange={(e) => handleUrlChange(e.target.value)}
+                />
+              </div>
 
-          {enableCustomIcon ? (
-            <SiteLinkIconEditor value={icon} title={effectiveTitle} url={normalizedUrl} onChange={setIcon} />
-          ) : null}
+              <div className="space-y-2">
+                <Label htmlFor="title">名称（可选）</Label>
+                <Input
+                  id="title"
+                  maxLength={MAX_LINK_TITLE_LENGTH}
+                  placeholder="例如：我的工具箱"
+                  value={title}
+                  onChange={(e) => handleTitleChange(e.target.value)}
+                />
+                {suggestedTitle ? (
+                  <p className="text-xs text-muted-foreground">
+                    已根据网址预填，可直接修改。
+                  </p>
+                ) : null}
+              </div>
+
+              {enableCustomIcon ? (
+                <SiteLinkIconEditor value={icon} title={effectiveTitle} url={normalizedUrl} onChange={setIcon} />
+              ) : null}
+            </>
+          )}
         </div>
 
         <DialogFooter>
-          <Button variant="secondary" onClick={() => onOpenChange(false)}>
-            取消
-          </Button>
-          <Button onClick={submit} disabled={!canSubmit}>
-            添加
-          </Button>
+          {mode === "manual" ? (
+            <>
+              <Button variant="secondary" onClick={() => onOpenChange(false)}>
+                取消
+              </Button>
+              <Button onClick={submit} disabled={!canSubmit}>
+                添加
+              </Button>
+            </>
+          ) : (
+            <Button variant="secondary" onClick={() => onOpenChange(false)}>
+              关闭
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

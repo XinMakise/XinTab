@@ -3,7 +3,7 @@ import {
   getRegistrableDomain,
   normalizeComparableHost,
 } from "@/entities/link";
-import { getChrome } from "@/shared/browser/chrome";
+import { callChromeApi, getChrome } from "@/shared/browser/chrome";
 import type { ChromeBookmarkNode, ChromeHistoryItem } from "@/shared/browser/chrome";
 import type { SearchSuggestionItem } from "@/shared/types/search";
 
@@ -401,32 +401,22 @@ export async function searchHistorySuggestions(
   const historyApi = chrome?.history;
   if (!historyApi?.search) return [];
   const searchHistory = historyApi.search;
-  const runtime = chrome?.runtime;
-
-  return await new Promise<SearchSuggestionItem[]>((resolve, reject) => {
-    searchHistory(
+  const items = await callChromeApi<ChromeHistoryItem[]>(
+    (done) => searchHistory(
       {
         text: normalizedQuery,
         startTime: 0,
         maxResults: Math.max(limit * 3, limit),
       },
-      (items) => {
-        if (runtime?.lastError) {
-          reject(new Error(runtime.lastError.message ?? "读取历史建议失败"));
-          return;
-        }
-
-        const normalized = items
-          .map(normalizeHistorySuggestion)
-          .filter((item): item is SearchSuggestionItem => !!item)
-          .sort((left, right) => compareSuggestions(normalizedQuery, left, right));
-        const deduped = dedupeSuggestionItems(normalized)
-          .slice(0, limit);
-
-        resolve(deduped);
-      },
-    );
-  });
+      (result) => done(result),
+    ),
+    "读取历史建议失败",
+  );
+  const normalized = items
+    .map(normalizeHistorySuggestion)
+    .filter((item): item is SearchSuggestionItem => !!item)
+    .sort((left, right) => compareSuggestions(normalizedQuery, left, right));
+  return dedupeSuggestionItems(normalized).slice(0, limit);
 }
 
 export async function searchBookmarkSuggestions(
@@ -440,23 +430,13 @@ export async function searchBookmarkSuggestions(
   const bookmarksApi = chrome?.bookmarks;
   if (!bookmarksApi?.search) return [];
   const searchBookmarks = bookmarksApi.search;
-  const runtime = chrome?.runtime;
-
-  return await new Promise<SearchSuggestionItem[]>((resolve, reject) => {
-    searchBookmarks(normalizedQuery, (results) => {
-      if (runtime?.lastError) {
-        reject(new Error(runtime.lastError.message ?? "读取收藏建议失败"));
-        return;
-      }
-
-      const normalized = results
-        .map(normalizeBookmarkSuggestion)
-        .filter((item): item is SearchSuggestionItem => !!item)
-        .sort((left, right) => compareSuggestions(normalizedQuery, left, right));
-      const deduped = dedupeSuggestionItems(normalized)
-        .slice(0, limit);
-
-      resolve(deduped);
-    });
-  });
+  const results = await callChromeApi<ChromeBookmarkNode[]>(
+    (done) => searchBookmarks(normalizedQuery, (items) => done(items)),
+    "读取收藏建议失败",
+  );
+  const normalized = results
+    .map(normalizeBookmarkSuggestion)
+    .filter((item): item is SearchSuggestionItem => !!item)
+    .sort((left, right) => compareSuggestions(normalizedQuery, left, right));
+  return dedupeSuggestionItems(normalized).slice(0, limit);
 }

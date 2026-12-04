@@ -10,6 +10,11 @@ const storageGetMock = vi.fn();
 const storageSetMock = vi.fn();
 const openMock = vi.fn();
 const useSearchSuggestionsMock = vi.fn();
+const toastMock = vi.fn();
+
+vi.mock("@/shared/ui/primitives/use-toast", () => ({
+  toast: (...args: unknown[]) => toastMock(...args),
+}));
 
 vi.mock("@/shared/browser/storage", () => ({
   storage: {
@@ -91,11 +96,12 @@ describe("SearchBar", () => {
       expect(openMock).toHaveBeenCalledWith(
         "https://www.google.com/search?q=react%20hooks",
         "_blank",
+        "noopener,noreferrer",
       );
     });
   });
 
-  it("cycles search engines with Tab and persists the new selection", async () => {
+  it("does not hijack Tab to change search engines", async () => {
     const onSettingsChange = vi.fn();
 
     render(<SearchBar onSettingsChange={onSettingsChange} />);
@@ -103,12 +109,30 @@ describe("SearchBar", () => {
     const input = await screen.findByPlaceholderText("在 Bing 中搜索...");
     fireEvent.keyDown(input, { key: "Tab" });
 
-    await waitFor(() => {
-      expect(screen.getByPlaceholderText("在 百度 中搜索...")).toBeInTheDocument();
-    });
-    expect(onSettingsChange).toHaveBeenCalledWith(
+    expect(screen.getByPlaceholderText("在 Bing 中搜索...")).toBeInTheDocument();
+    expect(onSettingsChange).not.toHaveBeenCalled();
+    expect(storageSetMock).not.toHaveBeenCalledWith(
+      SEARCH_SETTINGS_KEY,
       expect.objectContaining({ activeEngineId: "baidu" }),
     );
+  });
+
+  it("ignores Enter while an IME is composing", async () => {
+    render(<SearchBar />);
+
+    const input = await screen.findByPlaceholderText("在 Bing 中搜索...");
+    fireEvent.change(input, { target: { value: "中文" } });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true, keyCode: 229 });
+
+    expect(openMock).not.toHaveBeenCalled();
+  });
+
+  it("flushes a pending settings write on unmount", async () => {
+    const { unmount } = render(<SearchBar />);
+
+    await screen.findByPlaceholderText("在 Bing 中搜索...");
+    fireEvent.click(screen.getByText("百度"));
+    unmount();
 
     await waitFor(() => {
       expect(storageSetMock).toHaveBeenCalledWith(
@@ -116,6 +140,21 @@ describe("SearchBar", () => {
         expect.objectContaining({ activeEngineId: "baidu" }),
       );
     });
+  });
+
+  it("shows a toast when saving search settings fails", async () => {
+    storageSetMock.mockRejectedValueOnce(new Error("quota exceeded"));
+
+    render(<SearchBar />);
+
+    await screen.findByPlaceholderText("在 Bing 中搜索...");
+    fireEvent.click(screen.getByText("百度"));
+
+    await waitFor(() => {
+      expect(toastMock).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "搜索设置保存失败", variant: "destructive" }),
+      );
+    }, { timeout: 2000 });
   });
 
   it("falls back to Bing when the active custom engine is removed", async () => {
@@ -194,7 +233,11 @@ describe("SearchBar", () => {
     const option = await screen.findByRole("option", { name: /GitHub OpenAI/ });
     fireEvent.click(option);
 
-    expect(openMock).toHaveBeenCalledWith("https://github.com/openai", "_blank");
+    expect(openMock).toHaveBeenCalledWith(
+      "https://github.com/openai",
+      "_blank",
+      "noopener,noreferrer",
+    );
   });
 
   it("opens the highlighted suggestion on Enter after keyboard navigation", async () => {
@@ -233,7 +276,11 @@ describe("SearchBar", () => {
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter" });
 
-    expect(openMock).toHaveBeenCalledWith("https://github.com/openai", "_blank");
+    expect(openMock).toHaveBeenCalledWith(
+      "https://github.com/openai",
+      "_blank",
+      "noopener,noreferrer",
+    );
   });
 
   it("submits a normal search on Enter when suggestions are visible but not selected", async () => {
@@ -271,7 +318,11 @@ describe("SearchBar", () => {
 
     fireEvent.keyDown(input, { key: "Enter" });
 
-    expect(openMock).toHaveBeenCalledWith("https://www.bing.com/search?q=git", "_blank");
+    expect(openMock).toHaveBeenCalledWith(
+      "https://www.bing.com/search?q=git",
+      "_blank",
+      "noopener,noreferrer",
+    );
   });
 
   it("clears the active suggestion after the query changes", async () => {
@@ -314,6 +365,7 @@ describe("SearchBar", () => {
     expect(openMock).toHaveBeenCalledWith(
       "https://www.bing.com/search?q=git%20hooks",
       "_blank",
+      "noopener,noreferrer",
     );
   });
 

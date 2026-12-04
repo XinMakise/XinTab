@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { PenLine } from "lucide-react";
 
 import { Accordion } from "@/shared/ui/primitives/accordion";
@@ -11,22 +11,47 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/shared/ui/primitives/sheet";
-import { AppearancePanel } from "@/features/appearance";
-import { BookmarksManagePanel } from "@/features/bookmarks";
-import { DataManagePanel } from "@/features/backup";
-import { CategoryManagePanel } from "@/features/manual-nav";
-import { QuickEditDialog } from "@/features/quick-edit";
 
 import type { SettingsSheetModel } from "../model/types";
 import { LayoutSettingsPanel } from "./LayoutSettingsPanel";
 import { SearchSettingsPanel } from "./SearchSettingsPanel";
 
+const AppearancePanel = lazy(() =>
+  import("@/features/appearance/ui/AppearancePanel").then(({ AppearancePanel: panel }) => ({
+    default: panel,
+  })),
+);
+const CategoryManagePanel = lazy(() =>
+  import("@/features/manual-nav/ui/CategoryManagePanel").then(({ CategoryManagePanel: panel }) => ({
+    default: panel,
+  })),
+);
+const BookmarksManagePanel = lazy(() =>
+  import("@/features/bookmarks/ui/BookmarksPanel").then(({ BookmarksManagePanel: panel }) => ({
+    default: panel,
+  })),
+);
+const DataManagePanel = lazy(() =>
+  import("@/features/backup/ui/DataManagePanel").then(({ DataManagePanel: panel }) => ({
+    default: panel,
+  })),
+);
+const QuickEditDialog = lazy(() =>
+  import("@/features/quick-edit/ui/QuickEditDialog").then(({ QuickEditDialog: dialog }) => ({
+    default: dialog,
+  })),
+);
+
 export function SettingsSheet({
   model,
   trigger,
+  open,
+  onOpenChange,
 }: {
   model: SettingsSheetModel;
-  trigger: React.ReactNode;
+  trigger?: React.ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const [accordionValue, setAccordionValue] = useState<string>("layout");
   const [quickEditOpen, setQuickEditOpen] = useState(false);
@@ -34,8 +59,8 @@ export function SettingsSheet({
   const bookmarksModel = model.kind === "bookmarks" ? model : null;
 
   return (
-    <Sheet>
-      <SheetTrigger asChild>{trigger}</SheetTrigger>
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      {trigger ? <SheetTrigger asChild>{trigger}</SheetTrigger> : null}
       <SheetContent side="left" className="w-[320px] overflow-y-auto scrollbar-transparent">
         <SheetHeader>
           <SheetTitle>设置</SheetTitle>
@@ -57,17 +82,21 @@ export function SettingsSheet({
                 <PenLine className="h-4 w-4 mr-2" />
                 快速编辑
               </Button>
-              <QuickEditDialog
-                open={quickEditOpen}
-                onOpenChange={setQuickEditOpen}
-                categories={manualModel.categoryManagement.categories}
-                onAddLink={manualModel.categoryManagement.onAddLink}
-                onRemoveLink={manualModel.categoryManagement.onRemoveLink}
-                onUpdateLinkTitle={manualModel.categoryManagement.onUpdateLinkTitle}
-                onMoveLink={manualModel.categoryManagement.onMoveLink}
-                onCreateCategory={manualModel.categoryManagement.onCreateCategory}
-                onDeleteCategory={manualModel.categoryManagement.onDeleteCategory}
-              />
+              {quickEditOpen ? (
+                <Suspense fallback={null}>
+                  <QuickEditDialog
+                    open={quickEditOpen}
+                    onOpenChange={setQuickEditOpen}
+                    categories={manualModel.categoryManagement.categories}
+                    onAddLink={manualModel.categoryManagement.onAddLink}
+                    onRemoveLink={manualModel.categoryManagement.onRemoveLink}
+                    onUpdateLinkTitle={manualModel.categoryManagement.onUpdateLinkTitle}
+                    onMoveLink={manualModel.categoryManagement.onMoveLink}
+                    onCreateCategory={manualModel.categoryManagement.onCreateCategory}
+                    onDeleteCategory={manualModel.categoryManagement.onDeleteCategory}
+                  />
+                </Suspense>
+              ) : null}
             </>
           ) : null}
 
@@ -111,26 +140,36 @@ export function SettingsSheet({
               />
             ) : null}
 
-            <AppearancePanel />
+            <Suspense fallback={null}>
+              <AppearancePanel />
+            </Suspense>
 
             {manualModel ? (
-              <CategoryManagePanel
-                categories={manualModel.categoryManagement.categories}
-                onCreateCategory={manualModel.categoryManagement.onCreateCategory}
-                onDeleteCategory={manualModel.categoryManagement.onDeleteCategory}
-                onAddLink={manualModel.categoryManagement.onAddLink}
-                onRemoveLink={manualModel.categoryManagement.onRemoveLink}
-                onMoveLink={manualModel.categoryManagement.onMoveLink}
-              />
+              <Suspense fallback={null}>
+                <CategoryManagePanel
+                  categories={manualModel.categoryManagement.categories}
+                  onCreateCategory={manualModel.categoryManagement.onCreateCategory}
+                  onDeleteCategory={manualModel.categoryManagement.onDeleteCategory}
+                  onAddLink={manualModel.categoryManagement.onAddLink}
+                  onRemoveLink={manualModel.categoryManagement.onRemoveLink}
+                  onMoveLink={manualModel.categoryManagement.onMoveLink}
+                />
+              </Suspense>
             ) : null}
 
-            {bookmarksModel ? <BookmarksManagePanel /> : null}
+            {bookmarksModel ? (
+              <Suspense fallback={null}>
+                <BookmarksManagePanel />
+              </Suspense>
+            ) : null}
 
             {manualModel ? (
-              <DataManagePanel
-                state={manualModel.dataManagement.state}
-                onImport={manualModel.dataManagement.onImport}
-              />
+              <Suspense fallback={null}>
+                <DataManagePanel
+                  state={manualModel.dataManagement.state}
+                  onImport={manualModel.dataManagement.onImport}
+                />
+              </Suspense>
             ) : null}
           </Accordion>
         </div>

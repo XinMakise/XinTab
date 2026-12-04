@@ -1,3 +1,4 @@
+import { isSameSiteUrl } from "@/entities/link";
 import type { Category } from "@/shared/types/category";
 import type { SiteLink } from "@/shared/types/link";
 
@@ -40,7 +41,7 @@ export function resolveQuickAddBookmark(
     return { kind: "missing-category" };
   }
 
-  const exists = targetCategory.links.some((item) => item.url === link.url);
+  const exists = targetCategory.links.some((item) => isSameSiteUrl(item.url, link.url));
   if (exists) {
     return {
       kind: "duplicate",

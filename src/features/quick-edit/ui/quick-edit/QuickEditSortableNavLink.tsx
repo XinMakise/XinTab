@@ -11,6 +11,8 @@ import { Button } from "@/shared/ui/primitives/button";
 import { Input } from "@/shared/ui/primitives/input";
 import { useQuickEditNavLinkEditor } from "@/features/quick-edit/model/useQuickEditNavLinkEditor";
 import { qeNavLinkId } from "@/shared/lib/dnd/dndUtils";
+import { isImeComposing } from "@/shared/lib/keyboard";
+import { MAX_LINK_TITLE_LENGTH } from "@/shared/lib/limits";
 import { cn } from "@/shared/lib/cn";
 import type { SiteLink } from "@/shared/types/link";
 
@@ -95,9 +97,11 @@ export function QuickEditSortableNavLink({
                 ref={inputRef}
                 autoFocus
                 value={editValue}
+                maxLength={MAX_LINK_TITLE_LENGTH}
                 onChange={(event) => setEditValue(event.target.value)}
                 onBlur={submitEdit}
                 onKeyDown={(event) => {
+                  if (isImeComposing(event)) return;
                   if (event.key === "Enter") submitEdit();
                   if (event.key === "Escape") cancelEdit();
                 }}

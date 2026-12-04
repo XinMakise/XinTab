@@ -28,7 +28,7 @@ function getMinimumHostLabels(host: string): number {
 }
 
 export function normalizeHost(host: string): string {
-  return host.trim().toLowerCase();
+  return host.trim().toLowerCase().replace(/\.$/, "");
 }
 
 export function normalizeComparableHost(host: string): string {

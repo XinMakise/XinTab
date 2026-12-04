@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ComponentProps } from "react";
+import { useMemo, useState, type ComponentProps } from "react";
 
 import { useManualNavPageDialogsState } from "@/features/manual-nav/model/useManualNavPageDialogsState";
 import { useManualNavState } from "@/features/manual-nav/model/useManualNavState";
@@ -14,6 +14,8 @@ import {
   type ManualNavSettingsSheetProps,
 } from "@/features/settings";
 import { useCategoryPanelState } from "@/shared/lib/hooks/useCategoryPanelState";
+import { useViewportMetrics } from "@/shared/lib/hooks/useViewportMetrics";
+import { getRuntimeRecentVisitsCardScale } from "@/shared/lib/appScale";
 
 import { ManualNavPageDialogs } from "../ui/ManualNavPageDialogs";
 import { ManualNavWorkspace } from "../ui/ManualNavWorkspace";
@@ -24,9 +26,8 @@ export function useManualNavPage(): {
   dialogsProps: ComponentProps<typeof ManualNavPageDialogs>;
 } {
   const [activeCategoryId, setActiveCategoryId] = useState<string>("quick");
-  const [viewportWidth, setViewportWidth] = useState(() =>
-    typeof window === "undefined" ? 1280 : window.innerWidth,
-  );
+  const { width: viewportWidth } = useViewportMetrics();
+  const recentVisitsLayoutScale = getRuntimeRecentVisitsCardScale();
 
   const {
     state,
@@ -56,26 +57,16 @@ export function useManualNavPage(): {
     handleHideRecentVisit,
   } = useManualNavState({ setActiveCategoryId });
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    const handleResize = () => {
-      setViewportWidth(window.innerWidth);
-    };
-
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, []);
-
   const recentVisitsCount = useMemo(
     () => normalizeRecentVisitsLimit(
       getRecentVisitsVisibleCount(
         estimateRecentVisitsContentWidth(viewportWidth),
         recentVisitsRows,
         recentVisitsCardSize,
+        recentVisitsLayoutScale,
       ),
     ),
-    [recentVisitsCardSize, recentVisitsRows, viewportWidth],
+    [recentVisitsCardSize, recentVisitsLayoutScale, recentVisitsRows, viewportWidth],
   );
 
   const { panelState, panelActions } = useCategoryPanelState({
@@ -83,14 +74,20 @@ export function useManualNavPage(): {
     onRenameCategory: renameCategory,
   });
 
-  // Keep one spare visit loaded so removing a card can backfill immediately.
-  const recentVisitsFetchCount = recentVisitsCount + hiddenRecentVisitIds.length + 1;
+  // Keep one spare visit loaded so removing a card can backfill immediately,
+  // but do not let a long hidden list blow up the history query.
+  const hiddenVisitIdSet = useMemo(
+    () => new Set(hiddenRecentVisitIds),
+    [hiddenRecentVisitIds],
+  );
+  const recentVisitsFetchCount =
+    recentVisitsCount + Math.min(hiddenRecentVisitIds.length, 50) + 1;
   const { recentVisits: loadedRecentVisits, historyAvailable } = useRecentVisits({
     enabled: showRecentVisits,
     count: recentVisitsFetchCount,
   });
   const recentVisits = loadedRecentVisits
-    .filter((item) => !hiddenRecentVisitIds.includes(item.id))
+    .filter((item) => !hiddenVisitIdSet.has(item.id))
     .slice(0, recentVisitsCount);
 
   const { setEditingLink, dialogsProps } = useManualNavPageDialogsState({

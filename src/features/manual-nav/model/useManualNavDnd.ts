@@ -4,8 +4,10 @@ import {
   type UniqueIdentifier,
 } from "@dnd-kit/core";
 
+import { isSameSiteUrl } from "@/entities/link";
 import type { Category } from "@/shared/types/category";
 import type { ManualNavState } from "@/shared/types/manual-nav";
+import { toast } from "@/shared/ui/primitives/use-toast";
 import {
   moveLinkById,
   reorderCategoriesById,
@@ -19,14 +21,12 @@ interface UseManualNavDndOptions {
   state: ManualNavState;
   setState: React.Dispatch<React.SetStateAction<ManualNavState>>;
   categoryById: Map<string, Category>;
-  setActiveCategoryId: (id: string) => void;
 }
 
 export function useManualNavDnd({
   state,
   setState,
   categoryById,
-  setActiveCategoryId,
 }: UseManualNavDndOptions) {
   const {
     sensors,
@@ -121,13 +121,28 @@ export function useManualNavDnd({
         return;
       }
 
+      const sourceCategory = categoryByIdRef.current.get(action.resolution.fromCategoryId);
+      const targetCategory = categoryByIdRef.current.get(action.resolution.toCategoryId);
+      const sourceLink = sourceCategory?.links.find((link) => link.id === action.linkId);
+      if (
+        sourceLink
+        && targetCategory?.links.some(
+          (link) => link.id !== sourceLink.id && isSameSiteUrl(link.url, sourceLink.url),
+        )
+      ) {
+        toast({
+          title: "已存在",
+          description: `「${targetCategory.name}」中已有相同 URL。`,
+        });
+        return;
+      }
+
       moveLink(
         action.linkId,
         action.resolution.fromCategoryId,
         action.resolution.toCategoryId,
         action.resolution.toIndex,
       );
-      setActiveCategoryId(action.resolution.toCategoryId);
     },
     [
       categoriesRef,
@@ -136,7 +151,6 @@ export function useManualNavDnd({
       moveLink,
       reorderLink,
       resetDragState,
-      setActiveCategoryId,
       setState,
     ],
   );

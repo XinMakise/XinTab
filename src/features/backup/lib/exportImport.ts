@@ -3,8 +3,11 @@ import type { Category } from "@/shared/types/category";
 import type { ManualNavState } from "@/shared/types/manual-nav";
 import type { SearchSettings } from "@/shared/types/search";
 import {
-  defaultAppearance,
-  loadAppearance,
+  APPEARANCE_STORAGE_KEY,
+  getCurrentAppearance,
+  getCurrentBackgroundImageDataUrl,
+  markAppearancePersisted,
+  normalizeAppearanceSettings,
   saveAppearance,
   setCurrentAppearance,
   type AppearanceSettings,
@@ -12,14 +15,217 @@ import {
 import {
   APPEARANCE_BG_KEY,
   getBackgroundImageDataUrl,
+  removeBackgroundImage,
   setBackgroundImageDataUrl,
 } from "@/features/appearance/lib/backgroundImageStore";
-import { SEARCH_SETTINGS_KEY, defaultSearchSettings } from "@/features/search";
+import {
+  SEARCH_SETTINGS_KEY,
+  applySearchSettings,
+  getCurrentSearchSettings,
+  markSearchSettingsPersisted,
+  normalizeSearchSettings,
+} from "@/features/search";
+import {
+  MANUAL_NAV_STORAGE_KEY,
+  normalizeHiddenRecentVisitIds,
+} from "@/features/manual-nav/model/manualNavStateShared";
 import { storage } from "@/shared/browser/storage";
-import { normalizeSiteLinkIcon } from "@/entities/link";
+import {
+  getComparableSiteUrl,
+  normalizeSiteLinkIcon,
+  normalizeSiteUrl,
+} from "@/entities/link";
+import { MAX_ID_LENGTH, MAX_CATEGORY_NAME_LENGTH, MAX_LINK_TITLE_LENGTH, MAX_URL_LENGTH } from "@/shared/lib/limits";
+import type { SiteLink } from "@/shared/types/link";
 
 const EXPORT_VERSION = 1;
 const BOOKMARKS_UI_KEY = "bookmarks_ui_v1";
+const MAX_IMPORT_SIZE = 5 * 1024 * 1024;
+const MAX_CATEGORIES = 200;
+const MAX_LINKS_PER_CATEGORY = 500;
+const MAX_TOTAL_LINKS = 5_000;
+const DND_ID_SEPARATOR = ":";
+const BLOCKED_IMPORT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const SUPPORTED_BACKGROUND_IMAGE_DATA_URL =
+  /^data:image\/(?:png|jpe?g|webp|gif|avif|bmp);base64,[a-z0-9+/]+={0,2}$/i;
+
+function normalizeImportedSiteUrl(value: string): string | null {
+  const trimmed = value.trim();
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^https?:/i.test(trimmed)) {
+    return null;
+  }
+
+  const normalized = normalizeSiteUrl(trimmed);
+  try {
+    const parsed = new URL(normalized);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? normalized : null;
+  } catch {
+    return null;
+  }
+}
+
+function isSupportedBackgroundImageDataUrl(value: unknown): value is string {
+  return typeof value === "string" && SUPPORTED_BACKGROUND_IMAGE_DATA_URL.test(value);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function normalizeOptionalInteger(value: unknown, min: number, max: number): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+  return Math.min(max, Math.max(min, Math.round(value)));
+}
+
+function normalizeImportedManualUi(value: unknown): ManualNavState["ui"] {
+  if (!isRecord(value)) return undefined;
+  const next: NonNullable<ManualNavState["ui"]> = {};
+
+  if (value.categoryLayout === "top" || value.categoryLayout === "left" || value.categoryLayout === "all") {
+    next.categoryLayout = value.categoryLayout;
+  }
+  const maxVisibleRows = normalizeOptionalInteger(value.maxVisibleRows, 1, 10);
+  const columnsPerRow = normalizeOptionalInteger(value.columnsPerRow, 3, 8);
+  const recentVisitsRows = normalizeOptionalInteger(value.recentVisitsRows, 1, 2);
+  const recentVisitsCount = normalizeOptionalInteger(value.recentVisitsCount, 1, 50);
+  const recentVisitsCardSize = normalizeOptionalInteger(value.recentVisitsCardSize, 80, 120);
+  if (maxVisibleRows !== undefined) next.maxVisibleRows = maxVisibleRows;
+  if (columnsPerRow !== undefined) next.columnsPerRow = columnsPerRow;
+  if (recentVisitsRows !== undefined) next.recentVisitsRows = recentVisitsRows;
+  if (recentVisitsCount !== undefined) next.recentVisitsCount = recentVisitsCount;
+  if (recentVisitsCardSize !== undefined) next.recentVisitsCardSize = recentVisitsCardSize;
+  if (typeof value.showRecentVisits === "boolean") next.showRecentVisits = value.showRecentVisits;
+  if (Array.isArray(value.hiddenRecentVisitIds)) {
+    next.hiddenRecentVisitIds = normalizeHiddenRecentVisitIds(
+      value.hiddenRecentVisitIds as string[],
+    );
+  }
+
+  return next;
+}
+
+function normalizeImportedBookmarksUi(value: unknown): BookmarksUIState {
+  if (!isRecord(value)) return {};
+  const next: BookmarksUIState = {};
+
+  if (Array.isArray(value.categoryOrder)) {
+    next.categoryOrder = value.categoryOrder
+      .filter((item): item is string => typeof item === "string" && item.length > 0)
+      .slice(0, MAX_CATEGORIES);
+  }
+  if (value.categoryLayout === "top" || value.categoryLayout === "left" || value.categoryLayout === "all") {
+    next.categoryLayout = value.categoryLayout;
+  }
+  const maxVisibleRows = normalizeOptionalInteger(value.maxVisibleRows, 1, 10);
+  const columnsPerRow = normalizeOptionalInteger(value.columnsPerRow, 3, 8);
+  if (maxVisibleRows !== undefined) next.maxVisibleRows = maxVisibleRows;
+  if (columnsPerRow !== undefined) next.columnsPerRow = columnsPerRow;
+  return next;
+}
+
+function validateId(value: unknown, label: string): string {
+  if (typeof value !== "string" || !value.trim()) {
+    throw new Error(`${label}不能为空`);
+  }
+
+  const id = value.trim();
+  if (id.length > MAX_ID_LENGTH) {
+    throw new Error(`${label}长度不能超过 ${MAX_ID_LENGTH} 个字符`);
+  }
+  if (id.includes(DND_ID_SEPARATOR)) {
+    throw new Error(`${label}不能包含字符 ${DND_ID_SEPARATOR}`);
+  }
+  return id;
+}
+
+function validateText(value: unknown, label: string, maxLength: number): string {
+  if (typeof value !== "string" || !value.trim()) {
+    throw new Error(`${label}不能为空`);
+  }
+
+  const text = value.trim();
+  if (text.length > maxLength) {
+    throw new Error(`${label}长度不能超过 ${maxLength} 个字符`);
+  }
+  return text;
+}
+
+function normalizeImportedCategories(value: unknown): Category[] {
+  if (!Array.isArray(value)) {
+    throw new Error("缺少分类数据");
+  }
+  if (value.length === 0) {
+    throw new Error("导入文件至少需要一个分类");
+  }
+  if (value.length > MAX_CATEGORIES) {
+    throw new Error(`分类数量不能超过 ${MAX_CATEGORIES} 个`);
+  }
+
+  const categoryIds = new Set<string>();
+  const linkIds = new Set<string>();
+  let totalLinks = 0;
+
+  return value.map((candidate) => {
+    if (typeof candidate !== "object" || candidate === null || Array.isArray(candidate)) {
+      throw new Error("分类数据格式错误");
+    }
+
+    const category = candidate as Record<string, unknown>;
+    const id = validateId(category.id, "分类 ID");
+    if (categoryIds.has(id)) {
+      throw new Error(`分类 ID 重复: ${id}`);
+    }
+    categoryIds.add(id);
+
+    const name = validateText(category.name, "分类名称", MAX_CATEGORY_NAME_LENGTH);
+    if (!Array.isArray(category.links)) {
+      throw new Error("分类缺少 links 数组");
+    }
+    if (category.links.length > MAX_LINKS_PER_CATEGORY) {
+      throw new Error(`单个分类的链接数量不能超过 ${MAX_LINKS_PER_CATEGORY} 个`);
+    }
+
+    totalLinks += category.links.length;
+    if (totalLinks > MAX_TOTAL_LINKS) {
+      throw new Error(`链接总数不能超过 ${MAX_TOTAL_LINKS} 个`);
+    }
+
+    const links = category.links.map((candidateLink): SiteLink => {
+      if (
+        typeof candidateLink !== "object"
+        || candidateLink === null
+        || Array.isArray(candidateLink)
+      ) {
+        throw new Error("链接数据格式错误");
+      }
+
+      const link = candidateLink as Record<string, unknown>;
+      const linkId = validateId(link.id, "链接 ID");
+      if (linkIds.has(linkId)) {
+        throw new Error(`链接 ID 重复: ${linkId}`);
+      }
+      linkIds.add(linkId);
+
+      const title = validateText(link.title, "链接标题", MAX_LINK_TITLE_LENGTH);
+      if (typeof link.url !== "string" || link.url.length > MAX_URL_LENGTH) {
+        throw new Error(`链接 URL 长度不能超过 ${MAX_URL_LENGTH} 个字符`);
+      }
+      const url = normalizeImportedSiteUrl(link.url);
+      if (!url) {
+        throw new Error("链接 URL 仅支持 http 或 https");
+      }
+
+      const icon = normalizeSiteLinkIcon(link.icon as never);
+      if ("icon" in link && link.icon !== undefined && !icon) {
+        throw new Error("链接 icon 字段格式错误");
+      }
+
+      return { id: linkId, title, url, ...(icon ? { icon } : {}) };
+    });
+
+    return { id, name, links };
+  });
+}
 
 /**
  * 导出数据结构
@@ -41,6 +247,15 @@ export type ExportData = {
 export type ImportMode = "overwrite" | "merge";
 
 /**
+ * 导入执行结果
+ */
+export type ImportResult = {
+  state: ManualNavState;
+  /** merge 模式下因 ID 重复被跳过的链接数,overwrite 模式恒为 0 */
+  skippedLinkCount: number;
+};
+
+/**
  * 导入预览信息
  */
 export type ImportPreview = {
@@ -52,13 +267,6 @@ export type ImportPreview = {
 };
 
 /**
- * 生成唯一 ID
- */
-function generateId(): string {
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-}
-
-/**
  * 导出数据为 JSON
  */
 export async function exportData(
@@ -66,10 +274,13 @@ export async function exportData(
   includeAppearance = true,
   includeBackgroundImage = false,
 ): Promise<ExportData> {
-  const searchSettings = await storage.get<SearchSettings>(SEARCH_SETTINGS_KEY);
-  const appearance = includeAppearance ? await loadAppearance() : undefined;
-  const backgroundImage =
-    includeBackgroundImage ? (await getBackgroundImageDataUrl(APPEARANCE_BG_KEY)) ?? undefined : undefined;
+  // Use the runtime snapshots so settings still queued for persistence are not
+  // missing from a backup taken right after a change.
+  const searchSettings = getCurrentSearchSettings();
+  const appearance = includeAppearance ? getCurrentAppearance() : undefined;
+  const backgroundImage = includeBackgroundImage
+    ? (getCurrentBackgroundImageDataUrl() ?? undefined)
+    : undefined;
 
   const bookmarksUI = await storage.get<BookmarksUIState>(BOOKMARKS_UI_KEY);
 
@@ -78,8 +289,8 @@ export async function exportData(
     exportedAt: new Date().toISOString(),
     categories: state.categories,
     ui: state.ui,
-    searchSettings: searchSettings ?? undefined,
-    appearance: appearance ?? undefined,
+    searchSettings,
+    appearance,
     backgroundImage,
     bookmarksUI: bookmarksUI ?? undefined,
   };
@@ -106,9 +317,16 @@ export function downloadExportData(data: ExportData, filename?: string): void {
  * 解析导入文件并返回预览信息
  */
 export function parseImportFile(jsonString: string): { data: ExportData; preview: ImportPreview } {
+  if (new Blob([jsonString]).size > MAX_IMPORT_SIZE) {
+    throw new Error("文件过大，最大支持 5MB");
+  }
+
   let parsed: unknown;
   try {
-    parsed = JSON.parse(jsonString);
+    parsed = JSON.parse(jsonString, (key, value) => {
+      if (BLOCKED_IMPORT_KEYS.has(key)) return undefined;
+      return value;
+    });
   } catch {
     throw new Error("无效的 JSON 格式");
   }
@@ -128,36 +346,38 @@ export function parseImportFile(jsonString: string): { data: ExportData; preview
     throw new Error(`不支持的版本号: ${data.version}，当前支持最高版本: ${EXPORT_VERSION}`);
   }
 
-  // 验证 categories
-  if (!Array.isArray(data.categories)) {
-    throw new Error("缺少分类数据");
+  data.categories = normalizeImportedCategories(data.categories);
+
+  if (data.ui !== undefined && !isRecord(data.ui)) {
+    throw new Error("导航 UI 设置格式错误");
+  }
+  if (data.ui !== undefined) data.ui = normalizeImportedManualUi(data.ui);
+
+  if (data.searchSettings === null) {
+    delete data.searchSettings;
+  } else if (data.searchSettings !== undefined) {
+    if (!isRecord(data.searchSettings)) {
+      throw new Error("搜索设置格式错误");
+    }
+    data.searchSettings = normalizeSearchSettings(data.searchSettings);
   }
 
-  // 验证每个分类
-  for (const cat of data.categories) {
-    if (typeof cat !== "object" || cat === null) {
-      throw new Error("分类数据格式错误");
-    }
-    const category = cat as Record<string, unknown>;
-    if (typeof category.id !== "string" || typeof category.name !== "string") {
-      throw new Error("分类缺少必要字段 (id, name)");
-    }
-    if (!Array.isArray(category.links)) {
-      throw new Error("分类缺少 links 数组");
-    }
-    // 验证链接
-    for (const link of category.links as unknown[]) {
-      if (typeof link !== "object" || link === null) {
-        throw new Error("链接数据格式错误");
-      }
-      const l = link as Record<string, unknown>;
-      if (typeof l.id !== "string" || typeof l.title !== "string" || typeof l.url !== "string") {
-        throw new Error("链接缺少必要字段 (id, title, url)");
-      }
-      if ("icon" in l && l.icon !== undefined && !normalizeSiteLinkIcon(l.icon as never)) {
-        throw new Error("链接 icon 字段格式错误");
-      }
-    }
+  if (data.appearance !== undefined && !isRecord(data.appearance)) {
+    throw new Error("外观设置格式错误");
+  }
+
+  if (data.backgroundImage !== undefined && !isSupportedBackgroundImageDataUrl(data.backgroundImage)) {
+    throw new Error("背景图片格式错误");
+  }
+
+  if (
+    data.bookmarksUI !== undefined
+    && !isRecord(data.bookmarksUI)
+  ) {
+    throw new Error("书签 UI 设置格式错误");
+  }
+  if (data.bookmarksUI !== undefined) {
+    data.bookmarksUI = normalizeImportedBookmarksUi(data.bookmarksUI);
   }
 
   const exportData = data as unknown as ExportData;
@@ -182,54 +402,67 @@ export async function executeImport(
   data: ExportData,
   mode: ImportMode,
   currentState: ManualNavState
-): Promise<ManualNavState> {
+): Promise<ImportResult> {
   let newCategories: Category[];
+  let skippedLinkCount = 0;
 
   if (mode === "overwrite") {
     // 覆盖模式：直接使用导入的数据
     newCategories = data.categories;
   } else {
-    // 合并模式：合并分类和链接
+    // 合并模式：链接 ID 全局唯一，规范化 URL 只在目标分类内去重
     const categoryMap = new Map<string, Category>();
+    const categoryUrlKeys = new Map<string, Set<string>>();
+    const existingLinkIds = new Set<string>();
+
+    const buildUrlKeys = (links: SiteLink[]): Set<string> => new Set(
+      links
+        .map((link) => getComparableSiteUrl(link.url))
+        .filter((key): key is string => !!key),
+    );
+
+    const tryMergeLink = (
+      target: SiteLink[],
+      targetUrlKeys: Set<string>,
+      link: SiteLink,
+    ): boolean => {
+      const urlKey = getComparableSiteUrl(link.url);
+      if (existingLinkIds.has(link.id) || (!!urlKey && targetUrlKeys.has(urlKey))) {
+        skippedLinkCount += 1;
+        return false;
+      }
+
+      target.push(link);
+      existingLinkIds.add(link.id);
+      if (urlKey) targetUrlKeys.add(urlKey);
+      return true;
+    };
 
     // 先添加现有分类
     for (const cat of currentState.categories) {
       categoryMap.set(cat.id, { ...cat, links: [...cat.links] });
+      categoryUrlKeys.set(cat.id, buildUrlKeys(cat.links));
+      cat.links.forEach((link) => existingLinkIds.add(link.id));
     }
 
     // 合并导入的分类
     for (const importCat of data.categories) {
-      const existing = categoryMap.get(importCat.id);
+      const existing = categoryMap.get(importCat.id)
+        ?? [...categoryMap.values()].find((category) => category.name === importCat.name);
+
       if (existing) {
-        // 分类已存在，合并链接（避免重复）
-        const existingLinkIds = new Set(existing.links.map((l) => l.id));
-        for (const link of importCat.links) {
-          if (!existingLinkIds.has(link.id)) {
-            existing.links.push(link);
-          }
-        }
-      } else {
-        // 新分类，检查是否有同名分类
-        const sameNameCat = [...categoryMap.values()].find(
-          (c) => c.name === importCat.name
-        );
-        if (sameNameCat) {
-          // 同名分类存在，合并链接
-          const existingLinkIds = new Set(sameNameCat.links.map((l) => l.id));
-          for (const link of importCat.links) {
-            // 生成新 ID 避免冲突
-            const newLink = {
-              ...link,
-              id: existingLinkIds.has(link.id) ? generateId() : link.id,
-            };
-            if (!existingLinkIds.has(link.id)) {
-              sameNameCat.links.push(newLink);
-            }
-          }
-        } else {
-          // 完全新的分类
-          categoryMap.set(importCat.id, { ...importCat, links: [...importCat.links] });
-        }
+        const targetUrlKeys = categoryUrlKeys.get(existing.id) ?? buildUrlKeys(existing.links);
+        categoryUrlKeys.set(existing.id, targetUrlKeys);
+        importCat.links.forEach((link) => tryMergeLink(existing.links, targetUrlKeys, link));
+        continue;
+      }
+
+      const links: SiteLink[] = [];
+      const targetUrlKeys = new Set<string>();
+      importCat.links.forEach((link) => tryMergeLink(links, targetUrlKeys, link));
+      if (links.length > 0) {
+        categoryMap.set(importCat.id, { ...importCat, links });
+        categoryUrlKeys.set(importCat.id, targetUrlKeys);
       }
     }
 
@@ -241,33 +474,115 @@ export async function executeImport(
     ui: data.ui ?? currentState.ui,
   };
 
-  // 如果导入包含搜索设置，也更新它
-  if (data.searchSettings) {
-    await storage.set(SEARCH_SETTINGS_KEY, {
-      ...defaultSearchSettings(),
-      ...data.searchSettings,
-    });
-  }
+  const snapshot = {
+    manualNav: await storage.get<ManualNavState>(MANUAL_NAV_STORAGE_KEY),
+    searchSettings: data.searchSettings
+      ? await storage.get<SearchSettings>(SEARCH_SETTINGS_KEY)
+      : null,
+    appearance: data.appearance || data.backgroundImage
+      ? await storage.get<unknown>(APPEARANCE_STORAGE_KEY)
+      : null,
+    backgroundImage: data.backgroundImage
+      ? await getBackgroundImageDataUrl(APPEARANCE_BG_KEY)
+      : null,
+    bookmarksUI: data.bookmarksUI
+      ? await storage.get<BookmarksUIState>(BOOKMARKS_UI_KEY)
+      : null,
+  };
+  const nextSearchSettings = data.searchSettings
+    ? normalizeSearchSettings(data.searchSettings)
+    : null;
+  const currentAppearance = normalizeAppearanceSettings(snapshot.appearance);
+  let nextAppearance = data.appearance
+    ? normalizeAppearanceSettings(data.appearance)
+    : currentAppearance;
 
-  // 如果导入包含外观设置，也更新它
-  if (data.appearance) {
-    const mergedAppearance = {
-      ...defaultAppearance(),
-      ...data.appearance,
-    };
-    await saveAppearance(mergedAppearance);
-    await setCurrentAppearance(mergedAppearance, { persist: false });
+  if (data.backgroundImage && !isSupportedBackgroundImageDataUrl(data.backgroundImage)) {
+    throw new Error("背景图片格式错误");
   }
-
   if (data.backgroundImage) {
-    await setBackgroundImageDataUrl(APPEARANCE_BG_KEY, data.backgroundImage);
+    nextAppearance = { ...nextAppearance, backgroundImageKey: APPEARANCE_BG_KEY };
+  } else if (data.appearance) {
+    nextAppearance = {
+      ...nextAppearance,
+      backgroundImageKey: currentAppearance.backgroundImageKey ?? null,
+    };
   }
 
-  if (data.bookmarksUI) {
-    await storage.set(BOOKMARKS_UI_KEY, data.bookmarksUI);
+  const touched = {
+    manualNav: false,
+    searchSettings: false,
+    appearance: false,
+    backgroundImage: false,
+    bookmarksUI: false,
+  };
+
+  try {
+    touched.manualNav = true;
+    await storage.set(MANUAL_NAV_STORAGE_KEY, newState);
+
+    if (nextSearchSettings) {
+      touched.searchSettings = true;
+      await storage.set(SEARCH_SETTINGS_KEY, nextSearchSettings);
+    }
+    if (data.backgroundImage) {
+      touched.backgroundImage = true;
+      await setBackgroundImageDataUrl(APPEARANCE_BG_KEY, data.backgroundImage);
+    }
+    if (data.appearance || data.backgroundImage) {
+      touched.appearance = true;
+      await saveAppearance(nextAppearance);
+    }
+    if (data.bookmarksUI) {
+      touched.bookmarksUI = true;
+      await storage.set(BOOKMARKS_UI_KEY, data.bookmarksUI);
+    }
+  } catch (error) {
+    const restoreStorageValue = async (key: string, value: unknown) => {
+      if (value === null) await storage.remove(key);
+      else await storage.set(key, value);
+    };
+    const rollbackTasks: Array<() => Promise<void>> = [];
+
+    if (touched.bookmarksUI) {
+      rollbackTasks.push(() => restoreStorageValue(BOOKMARKS_UI_KEY, snapshot.bookmarksUI));
+    }
+    if (touched.appearance) {
+      rollbackTasks.push(() => restoreStorageValue(APPEARANCE_STORAGE_KEY, snapshot.appearance));
+    }
+    if (touched.backgroundImage) {
+      rollbackTasks.push(() => snapshot.backgroundImage === null
+        ? removeBackgroundImage(APPEARANCE_BG_KEY)
+        : setBackgroundImageDataUrl(APPEARANCE_BG_KEY, snapshot.backgroundImage));
+    }
+    if (touched.searchSettings) {
+      rollbackTasks.push(() => restoreStorageValue(SEARCH_SETTINGS_KEY, snapshot.searchSettings));
+    }
+    if (touched.manualNav) {
+      rollbackTasks.push(() => restoreStorageValue(MANUAL_NAV_STORAGE_KEY, snapshot.manualNav));
+    }
+
+    const rollbackResults = await Promise.allSettled(rollbackTasks.map((restore) => restore()));
+    if (rollbackResults.some((result) => result.status === "rejected")) {
+      throw new Error("导入失败，且部分旧数据未能恢复，请刷新页面后检查数据");
+    }
+    throw error;
   }
 
-  return newState;
+  if (nextSearchSettings) {
+    applySearchSettings(nextSearchSettings);
+    markSearchSettingsPersisted(nextSearchSettings);
+  }
+  if (data.appearance || data.backgroundImage) {
+    await setCurrentAppearance(nextAppearance, {
+      persist: false,
+      ...(data.backgroundImage ? { backgroundImageDataUrl: data.backgroundImage } : {}),
+    });
+    markAppearancePersisted(
+      nextAppearance,
+      data.backgroundImage ? data.backgroundImage : getCurrentBackgroundImageDataUrl(),
+    );
+  }
+
+  return { state: newState, skippedLinkCount };
 }
-
-

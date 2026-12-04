@@ -92,6 +92,8 @@ export function useStandardPageLinksContentModel({
     panelActions.toggleCategoryExpanded,
   ]);
 
-  return { view, actions };
+  // 返回值本身也要稳定：调用方把整个对象放进 useMemo 依赖，
+  // 每次渲染都新建对象会让下游 memo 全部失效。
+  return useMemo(() => ({ view, actions }), [view, actions]);
 }
 

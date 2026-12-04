@@ -4,6 +4,8 @@ import { useSortable } from "@dnd-kit/sortable";
 import { useDroppable, useDndContext } from "@dnd-kit/core";
 import { Button } from "@/shared/ui/primitives/button";
 import { Input } from "@/shared/ui/primitives/input";
+import { isImeComposing } from "@/shared/lib/keyboard";
+import { MAX_CATEGORY_NAME_LENGTH } from "@/shared/lib/limits";
 import { cn } from "@/shared/lib/cn";
 
 export interface SortableCategoryButtonProps {
@@ -57,6 +59,7 @@ export const SortableCategoryButton = React.memo(function SortableCategoryButton
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (isImeComposing(e)) return;
     if (e.key === "Enter") {
       handleSubmitEdit();
     } else if (e.key === "Escape") {
@@ -100,7 +103,7 @@ export const SortableCategoryButton = React.memo(function SortableCategoryButton
   );
 
   const buttonClassName = cn(
-    "transition-[box-shadow,opacity,background-color,color] duration-150",
+    "rounded-full transition-[box-shadow,opacity,background-color,color,transform] duration-150",
     layout === "left" ? "w-full justify-between" : "min-w-[6.5rem] justify-center",
     isDraggingLink && "pointer-events-none",
     isDragging && "opacity-0 ring-2 ring-dashed ring-muted-foreground/50",
@@ -135,6 +138,7 @@ export const SortableCategoryButton = React.memo(function SortableCategoryButton
         <Input
           ref={inputRef}
           value={editValue}
+          maxLength={MAX_CATEGORY_NAME_LENGTH}
           onChange={(e) => setEditValue(e.target.value)}
           onBlur={handleSubmitEdit}
           onKeyDown={handleKeyDown}
@@ -154,7 +158,7 @@ export const SortableCategoryButton = React.memo(function SortableCategoryButton
           <span className="truncate">{name}</span>
           {count > 0 ? (
             <span
-              className="ml-2 rounded-sm px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground"
+              className="ml-2 rounded-full px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground"
               style={countStyle}
             >
               {count}

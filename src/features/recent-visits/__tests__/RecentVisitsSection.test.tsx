@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RecentVisitsSection } from "@/features/recent-visits/ui/RecentVisitsSection";
@@ -19,13 +19,16 @@ afterEach(() => {
 });
 
 describe("RecentVisitsSection", () => {
-  it("renders the heading and cards for provided items", () => {
+  it("renders the heading and cards for provided items", async () => {
     const items = [buildVisit("a"), buildVisit("b")];
     render(<RecentVisitsSection items={items} cardSize={110} />);
 
     expect(screen.getByText("最近访问网站")).toBeInTheDocument();
     expect(screen.getByText("Site a")).toBeInTheDocument();
     expect(screen.getByText("Site b")).toBeInTheDocument();
+
+    // 冲刷 SiteIcon 首次挂载时异步加载图标设置的 Promise,避免状态更新落在 act 之外
+    await act(async () => {});
   });
 
   it("applies the computed grid template columns based on cardSize", () => {
@@ -56,6 +59,23 @@ describe("RecentVisitsSection", () => {
     expect(onRemoveItem).toHaveBeenCalledWith("z");
   });
 
+  it("keeps seven compact cards on one configured row", () => {
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get: () => 1152,
+    });
+
+    const items = Array.from({ length: 8 }, (_, index) => buildVisit(String(index + 1)));
+    render(<RecentVisitsSection items={items} rows={1} cardSize={80} />);
+
+    expect(screen.getByText("Site 1")).toBeInTheDocument();
+    expect(screen.getByText("Site 7")).toBeInTheDocument();
+    expect(screen.queryByText("Site 8")).not.toBeInTheDocument();
+
+    const section = screen.getByText("最近访问网站").closest("section");
+    const grid = section?.querySelector("div.grid");
+    expect(grid).toHaveStyle("gridTemplateColumns: repeat(auto-fit, minmax(141px, 1fr))");
+  });
   it("limits visible cards by configured rows", () => {
     Object.defineProperty(HTMLElement.prototype, "clientWidth", {
       configurable: true,

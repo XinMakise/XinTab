@@ -8,6 +8,7 @@ import type {
   ManualSettingsSheetModel,
 } from "@/features/settings";
 import { SEARCH_SETTINGS_KEY, defaultSearchSettings } from "@/features/search";
+import { applySiteIconSettings, SITE_ICON_SETTINGS_KEY } from "@/entities/link";
 import { AccordionContent, AccordionItem, AccordionTrigger } from "@/shared/ui/primitives/accordion";
 
 const { storageGetMock, storageSetMock } = vi.hoisted(() => ({
@@ -200,6 +201,7 @@ function createBookmarksModel(
 describe("SettingsSheet", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    applySiteIconSettings({ useThirdPartyIconServices: false });
     storageGetMock.mockResolvedValue(null);
     storageSetMock.mockResolvedValue(undefined);
     globalThis.ResizeObserver = ResizeObserverMock as typeof ResizeObserver;
@@ -314,6 +316,29 @@ describe("SettingsSheet", () => {
     });
   });
 
+  it("persists third-party site icon service changes through SearchSettingsPanel", async () => {
+    render(
+      <SettingsSheet
+        model={createManualModel()}
+        trigger={<button type="button">打开设置</button>}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "打开设置" }));
+    fireEvent.click(await screen.findByRole("button", { name: "搜索与最近访问" }));
+
+    expect(await screen.findByText("使用第三方图标服务")).toBeInTheDocument();
+
+    const switches = await screen.findAllByRole("switch");
+    fireEvent.click(switches[3]);
+
+    await waitFor(() => {
+      expect(storageSetMock).toHaveBeenCalledWith(SITE_ICON_SETTINGS_KEY, {
+        useThirdPartyIconServices: true,
+      });
+    });
+  });
+
   it("opens and closes QuickEditDialog from the settings sheet", async () => {
     render(
       <SettingsSheet
@@ -323,6 +348,8 @@ describe("SettingsSheet", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "打开设置" }));
+    expect(screen.queryByText("快速编辑对话框")).not.toBeInTheDocument();
+
     fireEvent.click(await screen.findByRole("button", { name: "快速编辑" }));
 
     expect(await screen.findByText("快速编辑对话框")).toBeInTheDocument();

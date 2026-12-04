@@ -1,7 +1,18 @@
+import { useState } from "react";
 import { ChevronDown, Plus, Trash2 } from "lucide-react";
 import { useDroppable } from "@dnd-kit/core";
 
 import { Button } from "@/shared/ui/primitives/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/shared/ui/primitives/alert-dialog";
 import {
   Collapsible,
   CollapsibleContent,
@@ -62,6 +73,7 @@ export function QuickEditManualCategory({
   onDeleteCategory,
   bookmarkDropTargetId,
 }: QuickEditManualCategoryProps) {
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const bookmarkTargetNav = bookmarkDropTargetId
     ? parseQeNavLinkId(bookmarkDropTargetId)
     : null;
@@ -110,9 +122,10 @@ export function QuickEditManualCategory({
                   variant="ghost"
                   size="icon"
                   className="h-6 w-6 text-muted-foreground hover:text-destructive"
+                  aria-label={`删除分类 ${category.name}`}
                   onClick={(event) => {
                     event.stopPropagation();
-                    onDeleteCategory(category.id);
+                    setConfirmDeleteOpen(true);
                   }}
                 >
                   <Trash2 className="h-3 w-3" />
@@ -150,6 +163,29 @@ export function QuickEditManualCategory({
           </CollapsibleContent>
         </div>
       </Collapsible>
+
+      <AlertDialog open={confirmDeleteOpen} onOpenChange={setConfirmDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>确认删除分类？</AlertDialogTitle>
+            <AlertDialogDescription>
+              将删除「{category.name}」及其中的所有链接，此操作不可撤销。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => {
+                setConfirmDeleteOpen(false);
+                onDeleteCategory(category.id);
+              }}
+            >
+              删除
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </DroppableCategory>
   );
 }

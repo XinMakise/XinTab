@@ -8,6 +8,9 @@ import {
 } from "./searchEngines";
 
 let currentSearchSettings = defaultSearchSettings();
+let persistedSearchSettings = currentSearchSettings;
+let searchSettingsRevision = 0;
+let searchSettingsWriteQueue: Promise<void> = Promise.resolve();
 const listeners = new Set<(settings: SearchSettings) => void>();
 const previewListeners = new Set<(active: boolean) => void>();
 let searchSuggestionsOpacityPreviewActive = false;
@@ -71,18 +74,43 @@ export function hideSearchSuggestionsOpacityPreview(): void {
 }
 
 export async function loadSearchSettings(): Promise<SearchSettings> {
+  const revisionAtStart = searchSettingsRevision;
   const saved = await storage.get<SearchSettings>(SEARCH_SETTINGS_KEY);
-  return updateCurrentSearchSettings(saved);
+  if (revisionAtStart !== searchSettingsRevision) return currentSearchSettings;
+  const normalized = updateCurrentSearchSettings(saved);
+  persistedSearchSettings = normalized;
+  return normalized;
 }
 
 export function applySearchSettings(next: SearchSettings | Partial<SearchSettings>): SearchSettings {
   return updateCurrentSearchSettings(next);
 }
 
+export function markSearchSettingsPersisted(next: SearchSettings | Partial<SearchSettings>): void {
+  persistedSearchSettings = normalizeSearchSettings(next);
+}
+
 export async function persistSearchSettings(
   next: SearchSettings | Partial<SearchSettings>,
 ): Promise<SearchSettings> {
   const normalized = normalizeSearchSettings(next);
-  await storage.set(SEARCH_SETTINGS_KEY, normalized);
+  const revision = ++searchSettingsRevision;
+  updateCurrentSearchSettings(normalized);
+
+  const write = searchSettingsWriteQueue
+    .catch(() => undefined)
+    .then(async () => {
+      await storage.set(SEARCH_SETTINGS_KEY, normalized);
+      persistedSearchSettings = normalized;
+    });
+
+  searchSettingsWriteQueue = write.catch(() => undefined);
+
+  await write.catch((error) => {
+    if (revision === searchSettingsRevision) {
+      updateCurrentSearchSettings(persistedSearchSettings);
+    }
+    throw error;
+  });
   return normalized;
 }

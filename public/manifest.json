@@ -1,9 +1,14 @@
 {
   "manifest_version": 3,
   "name": "XinTab",
-  "version": "0.3.0",
+  "version": "0.3.2",
+  "minimum_chrome_version": "102",
   "description": "一个自然简洁的新标签页：手动导航 + 自动书签分类。",
-  "permissions": ["bookmarks", "storage", "history"],
+  "permissions": ["bookmarks", "storage", "history", "favicon"],
+  "host_permissions": ["https://xintab-site-catalog.pages.dev/*"],
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self'; object-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://xintab-site-catalog.pages.dev"
+  },
   "chrome_url_overrides": {
     "newtab": "index.html"
   },
