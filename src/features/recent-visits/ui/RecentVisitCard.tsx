@@ -6,6 +6,7 @@ import { Clock3, X } from "lucide-react";
 import { SiteIcon } from "@/shared/ui/links/SiteIcon";
 import { recentVisitLinkId } from "@/shared/lib/dnd/dndUtils";
 import { cn } from "@/shared/lib/cn";
+import { handleLinkClick } from "@/shared/lib/openLink";
 import { Button } from "@/shared/ui/primitives/button";
 import {
   formatRecentVisitTime,
@@ -99,7 +100,9 @@ export const RecentVisitCard = React.memo(function RecentVisitCard({
           if (isAnyDragging) {
             event.preventDefault();
             event.stopPropagation();
+            return;
           }
+          handleLinkClick(event, item.url);
         }}
       >
         <SiteIcon

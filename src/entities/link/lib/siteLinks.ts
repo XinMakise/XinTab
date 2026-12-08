@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 
 import type { SiteIconPresetName, SiteLinkIcon } from "@/shared/types/link";
+import { toLocalFileUrl } from "@/shared/lib/linkTarget";
 
 import { extractSiteName } from "./siteName";
 
@@ -111,6 +112,11 @@ export function normalizeSiteUrl(raw: string): string {
   const value = raw.trim();
   if (!value) return "";
 
+  // 本地 HTML 等文件：`file:///D:/a.html` 与 `D:\a.html` 都收敛成合法 file URL。
+  // 之前这里只放行 http(s)，导致收藏的本地页面既存不进来、也从备份里被丢弃。
+  const localFileUrl = toLocalFileUrl(value);
+  if (localFileUrl) return localFileUrl;
+
   // Only treat `scheme://` as an explicit protocol; `localhost:3000` and
   // `example.com:8080` are host:port inputs that still need an https prefix.
   const candidate = EXPLICIT_URL_SCHEME_PATTERN.test(value) ? value : `https://${value}`;
@@ -137,6 +143,14 @@ export function getComparableSiteUrl(raw: string): string {
 
   try {
     const parsed = new URL(normalized);
+
+    // 本地文件没有主机名，强制改成 https 会拼出 `https:/C:/...` 这种无意义键；
+    // 直接按路径比较，Windows 路径大小写不敏感，统一小写并去掉末尾斜杠。
+    if (parsed.protocol === "file:") {
+      const path = decodeURIComponent(parsed.pathname).replace(/\/+$/, "");
+      return `file://${parsed.host}${path}`.toLowerCase();
+    }
+
     parsed.protocol = "https:";
     parsed.hostname = parsed.hostname.replace(/^www\./, "").toLowerCase();
 

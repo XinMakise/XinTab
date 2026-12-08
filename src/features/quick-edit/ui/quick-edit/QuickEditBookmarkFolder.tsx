@@ -8,6 +8,7 @@ import {
   CollapsibleTrigger,
 } from "@/shared/ui/primitives/collapsible";
 import { qeBookmarkLinkId } from "@/shared/lib/dnd/dndUtils";
+import { handleLinkClick } from "@/shared/lib/openLink";
 import type { Category } from "@/shared/types/category";
 import type { SiteLink } from "@/shared/types/link";
 
@@ -58,7 +59,10 @@ function DraggableBookmarkItem({
         target="_blank"
         rel="noreferrer"
         className="h-5 w-5 inline-flex items-center justify-center shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity hover:text-foreground"
-        onClick={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          handleLinkClick(event, link.url);
+          event.stopPropagation();
+        }}
         onPointerDown={(event) => event.stopPropagation()}
       >
         <ExternalLink className="h-3 w-3" />

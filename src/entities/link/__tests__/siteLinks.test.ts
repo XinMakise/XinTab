@@ -4,6 +4,7 @@ import {
   getComparableSiteUrl,
   getSiteIconTextLayout,
   getSuggestedSiteIconText,
+  getSuggestedSiteTitle,
   isCustomSiteTitle,
   isSameSiteUrl,
   normalizeSiteLinkIcon,
@@ -24,6 +25,25 @@ describe("siteLinks", () => {
     expect(normalizeSiteUrl("javascript:alert(1)")).toBe("");
     expect(normalizeSiteUrl("ftp://example.com")).toBe("");
     expect(normalizeSiteUrl("not a valid url")).toBe("");
+  });
+
+  it("keeps local file bookmarks instead of rejecting them", () => {
+    expect(normalizeSiteUrl("file:///C:/Users/Xin/notes.html")).toBe(
+      "file:///C:/Users/Xin/notes.html",
+    );
+    expect(normalizeSiteUrl("D:\\图库\\动漫图\\index.html")).toBe(
+      "file:///D:/%E5%9B%BE%E5%BA%93/%E5%8A%A8%E6%BC%AB%E5%9B%BE/index.html",
+    );
+  });
+
+  it("compares local file urls by path", () => {
+    expect(isSameSiteUrl("file:///C:/a.html", "file:///C:/A.html")).toBe(true);
+    expect(isSameSiteUrl("file:///C:/a.html", "file:///C:/b.html")).toBe(false);
+    expect(getComparableSiteUrl("file:///C:/a.html")).toBe("file:///c:/a.html");
+  });
+
+  it("uses the file name as the title for local pages", () => {
+    expect(getSuggestedSiteTitle("file:///D:/docs/my-page.html")).toBe("my-page");
   });
 
   it("builds comparable keys without scheme, www, or trailing slashes", () => {

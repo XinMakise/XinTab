@@ -73,6 +73,27 @@ export type ChromeLike = {
     /** 重新加载扩展本身；只在扩展页面里存在。 */
     reload?: () => void;
     getURL?: (path: string) => string;
+    /** 当前扩展的 ID；用于打开它自己的详情页。 */
+    id?: string;
+  };
+  tabs?: {
+    /**
+     * 打开标签页。与锚点不同，这个 API 不受「页面不能导航到 file:// / chrome://」
+     * 的限制，是打开本地文件与特权协议的唯一途径。需要 `tabs` 权限吗？创建标签页不需要。
+     */
+    create: (
+      props: { url: string; active?: boolean },
+      callback?: (tab: unknown) => void,
+    ) => void | Promise<unknown>;
+  };
+  extension?: {
+    /**
+     * 是否允许扩展访问 file:// URL。Chrome 118 起打开本地文件必须先由用户
+     * 在扩展详情页打开「允许访问文件网址」，否则导航会被拦下。
+     */
+    isAllowedFileSchemeAccess?: (
+      callback?: (isAllowed: boolean) => void,
+    ) => void | Promise<boolean>;
   };
   downloads?: {
     /**
@@ -166,4 +187,10 @@ export function hasChromeDownloads(): boolean {
 export function hasChromeRuntimeReload(): boolean {
   const c = getChrome();
   return typeof c?.runtime?.reload === "function";
+}
+
+/** `chrome.tabs.create` 用来绕过「页面不能导航到 file:// / chrome://」的限制。 */
+export function hasChromeTabsCreate(): boolean {
+  const c = getChrome();
+  return typeof c?.tabs?.create === "function";
 }

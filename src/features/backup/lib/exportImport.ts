@@ -51,13 +51,16 @@ const SUPPORTED_BACKGROUND_IMAGE_DATA_URL =
 
 function normalizeImportedSiteUrl(value: string): string | null {
   const trimmed = value.trim();
-  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^https?:/i.test(trimmed)) {
+  // 只放行 http(s) 与本地文件（file://）：其余协议具备执行能力，不接受外部文件注入。
+  const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(trimmed);
+  if (hasScheme && !/^https?:/i.test(trimmed) && !/^file:/i.test(trimmed)) {
     return null;
   }
 
   const normalized = normalizeSiteUrl(trimmed);
   try {
     const parsed = new URL(normalized);
+    if (parsed.protocol === "file:") return normalized;
     return parsed.protocol === "http:" || parsed.protocol === "https:" ? normalized : null;
   } catch {
     return null;

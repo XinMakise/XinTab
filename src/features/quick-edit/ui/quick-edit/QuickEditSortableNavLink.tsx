@@ -11,6 +11,7 @@ import { Button } from "@/shared/ui/primitives/button";
 import { Input } from "@/shared/ui/primitives/input";
 import { useQuickEditNavLinkEditor } from "@/features/quick-edit/model/useQuickEditNavLinkEditor";
 import { qeNavLinkId } from "@/shared/lib/dnd/dndUtils";
+import { handleLinkClick } from "@/shared/lib/openLink";
 import { isImeComposing } from "@/shared/lib/keyboard";
 import { MAX_LINK_TITLE_LENGTH } from "@/shared/lib/limits";
 import { cn } from "@/shared/lib/cn";
@@ -133,6 +134,7 @@ export function QuickEditSortableNavLink({
                   if (isAnyDragging) {
                     event.preventDefault();
                   }
+                  handleLinkClick(event, link.url);
                   event.stopPropagation();
                 }}
                 onPointerDown={(event) => event.stopPropagation()}
