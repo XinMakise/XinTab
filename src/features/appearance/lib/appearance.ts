@@ -30,17 +30,6 @@ import {
 } from "./appearanceStorage";
 import type { AppearanceSettings, ColorVars } from "./appearanceTypes";
 
-/**
- * 浅色主题下的背景压白层。
- *
- * 默认背景是一张明度偏低的插画，浅色主题的深色文字直接压上去读不清。
- * 上浓下淡：顶部是搜索栏和文字最密的地方，需要更高的对比度；
- * 越往下越透，把插画本身的颜色留出来，不至于整页发灰。
- * 深色主题不加这一层，否则背景图的暗部会被冲淡。觉得太重/太轻就调这一个值。
- */
-const LIGHT_BACKGROUND_SCRIM =
-  "linear-gradient(hsl(0 0% 100% / 0.42) 0%, hsl(0 0% 100% / 0.2) 55%, hsl(0 0% 100% / 0.14) 100%)";
-
 export type {
   AppearancePreset,
   AppearancePresetGroupId,
@@ -434,8 +423,8 @@ export function applyAppearance(
 
   const dataUrl = opts?.backgroundImageDataUrl ?? null;
   const imageLayer = dataUrl ? `url('${dataUrl.replace(/'/g, "\\'")}')` : null;
-  const scrim = settings.themeMode === "light" ? LIGHT_BACKGROUND_SCRIM : null;
-  const bgUrl = imageLayer ? (scrim ? `${scrim}, ${imageLayer}` : imageLayer) : "none";
+  // 背景图按原样铺满，不叠加任何压白/压暗滤镜，避免浅色模式下整页发灰。
+  const bgUrl = imageLayer ?? "none";
 
   // Keep CSS var for existing styling, but also set <body> directly so the
   // background image works even if CSS layering/selector changes.
