@@ -7,7 +7,8 @@ import { AddWebsiteDialog } from "@/features/manual-nav/ui/AddWebsiteDialog";
 import { CategoryDropTarget } from "@/shared/ui/standard-page/CategoryDropTarget";
 import { DropIndicator } from "@/shared/ui/standard-page/DropIndicator";
 import { useResponsiveGridStyle } from "@/shared/lib/standard-page/useResponsiveGridStyle";
-import { dndContainerId, dndLinkId, parseDndLinkId } from "@/shared/lib/dnd/dndUtils";
+import { resolveDropIndicatorIndex } from "@/shared/lib/standard-page/resolveDropIndicatorIndex";
+import { dndContainerId, dndLinkId } from "@/shared/lib/dnd/dndUtils";
 import { cn } from "@/shared/lib/cn";
 import type { Category } from "@/shared/types/category";
 import type { SiteLink } from "@/shared/types/link";
@@ -31,39 +32,15 @@ function useDropIndicatorIndex(
 ): number | null {
   const { active, over } = useDndContext();
 
-  if (!active || !over) return null;
-
-  const activeType = active.data.current?.type;
-  if (
-    activeType !== "link" &&
-    activeType !== "nav-link" &&
-    activeType !== "recent-link"
-  ) {
-    return null;
-  }
-
-  if (over.id === dndContainerId(categoryId)) {
-    // over 是分类容器 = 追加到末尾（空分类，或指针越过最后一行卡片）。
-    // 指示器画在最后一张卡片与「添加网站」卡片之间，之前这里对非空分类返回 null，
-    // 导致拖到分类末尾时没有任何落点提示。
-    return links.length;
-  }
-
-  const overLinkId = parseDndLinkId(over.id);
-  if (!overLinkId) return null;
-
-  const overIndex = links.findIndex((l) => l.id === overLinkId);
-  if (overIndex < 0) return null;
-
-  // 同分类内拖拽：rectSortingStrategy 的 transform 会将拖拽卡片自身移动到间隙位置，
-  // SortableLinkCard 在 isDragging 时渲染为虚线占位符，无需额外指示器
-  const activeLinkId = parseDndLinkId(active.id);
-  if (activeLinkId && links.some((l) => l.id === activeLinkId)) {
-    return null;
-  }
-
-  // 外部拖入（跨分类 / 最近访问）：在 over 卡片位置插入 DropIndicator
-  return overIndex;
+  // 判定逻辑见 resolveDropIndicatorIndex：同分类内拖拽一律不渲染指示器，
+  // 否则拖到末尾时指示器会挤进网格、导致所有卡片重排闪一下。
+  return resolveDropIndicatorIndex({
+    links,
+    categoryId,
+    activeId: active?.id,
+    activeType: active?.data.current?.type,
+    overId: over?.id,
+  });
 }
 
 export function CategoryLinksPanel({
