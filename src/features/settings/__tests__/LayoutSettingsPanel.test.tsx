@@ -2,7 +2,6 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LayoutSettingsPanel } from "@/features/settings/ui/LayoutSettingsPanel";
-import { Accordion } from "@/shared/ui/primitives/accordion";
 
 const { toastMock, persistAppearanceMock, storageGetMock, storageSetMock } = vi.hoisted(() => ({
   toastMock: vi.fn(),
@@ -32,16 +31,14 @@ vi.mock("@/shared/browser/storage", () => ({
 
 function renderLayoutSettingsPanel() {
   return render(
-    <Accordion type="single" collapsible defaultValue="layout">
-      <LayoutSettingsPanel
-        layout="all"
-        onLayoutChange={vi.fn()}
-        maxVisibleRows={3}
-        onMaxVisibleRowsChange={vi.fn()}
-        columnsPerRow={5}
-        onColumnsPerRowChange={vi.fn()}
-      />
-    </Accordion>,
+    <LayoutSettingsPanel
+      layout="all"
+      onLayoutChange={vi.fn()}
+      maxVisibleRows={3}
+      onMaxVisibleRowsChange={vi.fn()}
+      columnsPerRow={5}
+      onColumnsPerRowChange={vi.fn()}
+    />,
   );
 }
 

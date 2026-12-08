@@ -391,7 +391,7 @@ export function SiteLinkIconEditor({
                 title={color.label}
                 aria-label={`选择${color.label}`}
                 className={cn(
-                  "h-6 w-6 rounded-full border transition-transform",
+                  "h-6 w-6 rounded-full border transition-transform duration-base",
                   activeColor === color.value ? "scale-110 border-foreground" : "border-background",
                 )}
                 style={{ backgroundColor: color.value }}

@@ -11,6 +11,7 @@ import {
   SelectValue,
 } from "@/shared/ui/primitives/select";
 import { isSameSiteUrl, normalizeSiteLinkIcon } from "@/entities/link";
+import { LinkGridSkeleton } from "@/shared/ui/skeletons";
 import type { SiteLink } from "@/shared/types/link";
 
 import {
@@ -65,8 +66,8 @@ export function SiteCandidatePicker({
 
   if (status === "loading" || status === "idle") {
     return (
-      <div className="rounded-md border border-dashed p-5 text-sm text-muted-foreground">
-        正在加载推荐网站...
+      <div role="status" aria-label="正在加载推荐网站">
+        <LinkGridSkeleton count={6} />
       </div>
     );
   }

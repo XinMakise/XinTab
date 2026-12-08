@@ -64,27 +64,22 @@ export default {
   			md: 'calc(var(--radius) - 2px)',
   			sm: 'calc(var(--radius) - 4px)'
   		},
-  		keyframes: {
-  			'accordion-down': {
-  				from: {
-  					height: '0'
-  				},
-  				to: {
-  					height: 'var(--radix-accordion-content-height)'
-  				}
-  			},
-  			'accordion-up': {
-  				from: {
-  					height: 'var(--radix-accordion-content-height)'
-  				},
-  				to: {
-  					height: '0'
-  				}
-  			}
+  		// 动效令牌：覆盖 Tailwind 内置曲线，让 `ease-out` / `ease-in-out` 全站
+  		// 统一到 src/index.css 里的 --ease-* 定义，避免两套曲线混用。
+  		transitionTimingFunction: {
+  			out: 'var(--ease-out)',
+  			'in-out': 'var(--ease-in-out)',
+  			spring: 'var(--ease-spring)'
   		},
-  		animation: {
-  			'accordion-down': 'accordion-down 0.2s ease-out',
-  			'accordion-up': 'accordion-up 0.2s ease-out'
+  		animationTimingFunction: {
+  			out: 'var(--ease-out)',
+  			'in-out': 'var(--ease-in-out)',
+  			spring: 'var(--ease-spring)'
+  		},
+  		transitionDuration: {
+  			fast: 'var(--duration-fast)',
+  			base: 'var(--duration-base)',
+  			slow: 'var(--duration-slow)'
   		},
   		boxShadow: {
   			'2xs': 'var(--shadow-2xs)',

@@ -12,7 +12,7 @@ export function CompactLinkDragPreview({
   icon?: SiteLinkIcon;
 }) {
   return (
-    <Card className="pointer-events-none w-[176px] max-w-[176px] px-3 py-2 shadow-lg cursor-grabbing">
+    <Card className="pointer-events-none w-[176px] max-w-[176px] animate-drag-lift px-3 py-2 shadow-xl cursor-grabbing ring-1 ring-border/60">
       <div className="flex items-center gap-2">
         <SiteIcon url={url} title={title} icon={icon} className="h-7 w-7 rounded-md" />
         <div className="min-w-0 flex-1">

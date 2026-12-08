@@ -109,6 +109,7 @@ export function CategoryLinksPanel({
                     onEdit={onEdit}
                     iconOnly={iconOnly}
                     iconOnlySize={iconOnlySize}
+                    staggerIndex={index}
                   />
                 </React.Fragment>
               ))}

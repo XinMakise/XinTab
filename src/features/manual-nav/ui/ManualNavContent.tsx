@@ -58,11 +58,13 @@ export type ManualNavContentModel = {
 type ManualNavContentProps = {
   model: ManualNavContentModel;
   onOpenSettings?: () => void;
+  onOpenQuickEdit?: () => void;
 };
 
 export function ManualNavContent({
   model,
   onOpenSettings,
+  onOpenQuickEdit,
 }: ManualNavContentProps) {
   const { view, actions } = model;
   const { recentVisits, categoryBar, content } = view;
@@ -109,6 +111,7 @@ export function ManualNavContent({
               onNewCategoryNameChange={categoryBarActions.onNewCategoryNameChange}
               onSubmitNewCategory={categoryBarActions.onSubmitNewCategory}
               onOpenSettings={onOpenSettings}
+              onOpenQuickEdit={onOpenQuickEdit}
             />
           )}
         >

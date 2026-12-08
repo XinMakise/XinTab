@@ -71,6 +71,22 @@ export function getRuntimeRecentVisitsCardScale(): number {
   );
 }
 
+/**
+ * 根字号（px）。`src/index.css` 把 html font-size 设为 `16px * --app-font-scale`，
+ * 而 AppShell 的 `max-w-6xl`、`px-4/6/8` 都是 rem 单位，所以按视口推算容器宽度时
+ * 必须跟着根字号走，否则界面缩放后估算值与真实布局对不上。
+ */
+export function getRuntimeRootFontSize(): number {
+  if (typeof window === "undefined" || typeof window.getComputedStyle !== "function") {
+    return 16;
+  }
+
+  const parsed = Number.parseFloat(
+    window.getComputedStyle(document.documentElement).fontSize,
+  );
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 16;
+}
+
 export function getRuntimeRecentVisitsMinColumnWidth(): number {
   return readRootCssPx(
     "--app-recent-visits-min-column-width",

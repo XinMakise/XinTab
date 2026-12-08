@@ -8,6 +8,35 @@ Format: `[version] - YYYY-MM-DD` / type: `Added` `Changed` `Fixed` `Removed`
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
+### Added
+- 内嵌 DM Sans 与 Crimson Pro 字体（latin 子集 × 400/500/600/700 四个字重，共 148KB）：此前 `public/` 下没有任何字体文件，也无 `@font-face`，所有机器都回退到系统字体，产品在不同电脑上长得不一样。`index.html` 预加载默认字体的 400/500 两个常用字重，消除首屏 FOUT
+- 链接卡片入场动画：新增链接、展开"查看更多"、切换分类时淡入并按序错开（单张 200ms，步进 20ms，上限 160ms）；拖拽过程中挂载的卡片跳过，避免与落位动画重叠
+- 拖拽预览"拿起"动画（放大 + 加深阴影），与原位虚线占位形成呼应
+- 骨架屏预设（`src/shared/ui/skeletons.tsx`）：链接卡片、卡片栅格、分类区块、整页、单行列表；接入路由 Suspense、书签内容加载、快速编辑书签栏、推荐网站加载
+- 动效令牌接入 Tailwind theme：`ease-out` / `ease-in-out` 覆盖为 `--ease-*`，新增 `ease-spring` 与 `duration-fast/base/slow`
+- `--ease-in` 退出曲线；Radix 浮层进入统一用 `--ease-out`、退出统一用 `--ease-in`
+- 设置面板新增二级分组导航（外观 / 布局 / 搜索 / 最近访问 / 站点图标 / 数据与备份）
+- 分类栏新增"快速编辑"入口按钮
+
+### Changed
+- 默认字体由 `crimson_pro` 改为 `dm_sans`：效率型起始页用衬线体做默认与定位不符，且此前与设置面板里"DM Sans（默认）"的标注相互矛盾。已有用户保存的设置不受影响
+- 字体栈补充中日韩回退（PingFang SC / Microsoft YaHei / Noto Sans CJK SC），内嵌字体只覆盖 latin，中文不会落到衬线体
+- 设置面板改为加宽抽屉（720px）+ 左导航右内容，窄屏时导航转为顶部横向滚动；原先 320px 单栏手风琴一次只能展开一项
+- 设置分组重排：卡片密度、左侧分类宽度归入"布局"，站点图标从"搜索与最近访问"独立成组
+- 拖拽落位启用 `dropAnimation`（260ms），卡片放下时平滑归位而非瞬移；原位卡片内容由 `invisible` 改为淡出
+- 卡片 hover 抬升过渡恢复生效：此前非拖拽时内联 `transition: transform 0ms linear` 会连带覆盖 `.interactive-card` 的 transform / box-shadow / border-color / background-color 过渡
+- 全站交互过渡时长改用语义令牌，替换硬编码的 `duration-150` / `duration-200`
+
+### Removed
+- 移除设置面板中的"快速编辑"按钮，改由分类栏入口提供
+- 移除 `CategoryManagePanel` 与 `BookmarksPanel`（含 `BookmarksManagePanel` / `BookmarksLayoutPanel`）：分类与链接管理由快速编辑覆盖，书签管理由收藏页覆盖
+- 移除 `accordion` primitive 与 `@radix-ui/react-accordion` 依赖：设置面板改为分组导航后已无消费方
+
+### Fixed
+- 修复最近访问"每行卡片数"预期与实际不一致：历史拉取数量、设置面板预览、区块渲染三处此前各算各的——前两处按视口估算（把 `max-w-6xl` 当成 content-box、用含滚动条的 `innerWidth` 判定断点、未跟随根字号缩放），渲染处按 DOM 实测。现在统一由 `useRecentVisitsContentWidth` 量同一棵 DOM 树，设置里显示的"当前显示 N 张"与实际排布一致，历史也不会因少拉而出现空位
+
 ## [0.3.2] - 2026-12-04
 
 ### Changed

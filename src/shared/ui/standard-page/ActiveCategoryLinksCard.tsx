@@ -56,7 +56,7 @@ export function ActiveCategoryLinksCard({
   return (
     <Card
       className={cn(
-        "transition-colors duration-200",
+        "transition-colors duration-base",
         layoutMode === "left" ? "min-w-0 flex-1 self-start p-4" : "p-4",
       )}
     >

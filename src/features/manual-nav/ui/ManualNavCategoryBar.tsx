@@ -1,4 +1,4 @@
-import { Plus, Settings } from "lucide-react";
+import { PenLine, Plus, Settings } from "lucide-react";
 import {
   SortableContext,
   horizontalListSortingStrategy,
@@ -39,6 +39,7 @@ type ManualNavCategoryBarProps = {
   onNewCategoryNameChange: (value: string) => void;
   onSubmitNewCategory: () => void;
   onOpenSettings?: () => void;
+  onOpenQuickEdit?: () => void;
 };
 
 export function ManualNavCategoryBar({
@@ -57,6 +58,7 @@ export function ManualNavCategoryBar({
   onNewCategoryNameChange,
   onSubmitNewCategory,
   onOpenSettings,
+  onOpenQuickEdit,
 }: ManualNavCategoryBarProps) {
   const strategy =
     layout === "left"
@@ -140,6 +142,20 @@ export function ManualNavCategoryBar({
                   </DialogFooter>
                 </DialogContent>
               </Dialog>
+
+              {onOpenQuickEdit ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="default"
+                  className={layout === "left" ? "w-full justify-center" : undefined}
+                  aria-label="快速编辑"
+                  title="快速编辑：双栏拖拽整理分类与链接"
+                  onClick={onOpenQuickEdit}
+                >
+                  <PenLine className="h-4 w-4" />
+                </Button>
+              ) : null}
 
               {onOpenSettings ? (
                 <Button

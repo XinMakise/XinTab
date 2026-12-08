@@ -40,7 +40,7 @@ describe("QuickEditBookmarkPane", () => {
       />,
     );
 
-    expect(screen.getByText("加载书签中...")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "正在加载书签" })).toBeInTheDocument();
   });
 
   it("keeps the search input when no bookmark matches so the query can be cleared", () => {

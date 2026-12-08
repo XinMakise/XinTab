@@ -134,10 +134,6 @@ vi.mock("@/features/settings/ui/SearchSettingsPanel", () => ({
   ),
 }));
 
-vi.mock("@/features/manual-nav/ui/CategoryManagePanel", () => ({
-  CategoryManagePanel: () => <div>分类管理占位</div>,
-}));
-
 vi.mock("@/features/appearance/ui/AppearancePanel", () => ({
   AppearancePanel: () => <div>外观设置占位</div>,
 }));
@@ -152,19 +148,6 @@ vi.mock("@/features/settings/ui/LayoutSettingsPanel", () => ({
       切换收藏页为全部分类纵向
     </button>
   ),
-}));
-
-vi.mock("@/features/bookmarks/ui/BookmarksPanel", () => ({
-  BookmarksLayoutPanel: ({
-    onBookmarksLayoutChange,
-  }: {
-    onBookmarksLayoutChange?: (layout: "top" | "left" | "all") => void;
-  }) => (
-    <button type="button" onClick={() => onBookmarksLayoutChange?.("all")}>
-      切换收藏页为全部分类纵向
-    </button>
-  ),
-  BookmarksManagePanel: () => <div>收藏管理占位</div>,
 }));
 
 describe("Smoke tests for pages", () => {

@@ -4,17 +4,16 @@ import { useManualNavPageDialogsState } from "@/features/manual-nav/model/useMan
 import { useManualNavState } from "@/features/manual-nav/model/useManualNavState";
 import { useManualNavWorkspaceProps } from "@/features/manual-nav/model/useManualNavWorkspaceProps";
 import {
-  estimateRecentVisitsContentWidth,
   getRecentVisitsVisibleCount,
   normalizeRecentVisitsLimit,
   useRecentVisits,
+  useRecentVisitsContentWidth,
 } from "@/features/recent-visits";
 import {
   useManualNavSettingsSheetModel,
   type ManualNavSettingsSheetProps,
 } from "@/features/settings";
 import { useCategoryPanelState } from "@/shared/lib/hooks/useCategoryPanelState";
-import { useViewportMetrics } from "@/shared/lib/hooks/useViewportMetrics";
 import { getRuntimeRecentVisitsCardScale } from "@/shared/lib/appScale";
 
 import { ManualNavPageDialogs } from "../ui/ManualNavPageDialogs";
@@ -26,7 +25,7 @@ export function useManualNavPage(): {
   dialogsProps: ComponentProps<typeof ManualNavPageDialogs>;
 } {
   const [activeCategoryId, setActiveCategoryId] = useState<string>("quick");
-  const { width: viewportWidth } = useViewportMetrics();
+  const recentVisitsContentWidth = useRecentVisitsContentWidth();
   const recentVisitsLayoutScale = getRuntimeRecentVisitsCardScale();
 
   const {
@@ -60,13 +59,13 @@ export function useManualNavPage(): {
   const recentVisitsCount = useMemo(
     () => normalizeRecentVisitsLimit(
       getRecentVisitsVisibleCount(
-        estimateRecentVisitsContentWidth(viewportWidth),
+        recentVisitsContentWidth,
         recentVisitsRows,
         recentVisitsCardSize,
         recentVisitsLayoutScale,
       ),
     ),
-    [recentVisitsCardSize, recentVisitsLayoutScale, recentVisitsRows, viewportWidth],
+    [recentVisitsCardSize, recentVisitsContentWidth, recentVisitsLayoutScale, recentVisitsRows],
   );
 
   const { panelState, panelActions } = useCategoryPanelState({

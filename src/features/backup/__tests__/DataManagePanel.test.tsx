@@ -2,7 +2,6 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
 import { DataManagePanel } from "@/features/backup/ui/DataManagePanel";
-import { Accordion } from "@/shared/ui/primitives/accordion";
 import type { ManualNavState } from "@/shared/types/manual-nav";
 
 const toastMock = vi.fn();
@@ -48,12 +47,10 @@ function createMockImportFile(contents: string, name = "dump.json") {
 
 function renderPanel(onImport = vi.fn()) {
   return render(
-    <Accordion type="single" collapsible value="data">
-      <DataManagePanel
-        state={baseState}
-        onImport={onImport}
-      />
-    </Accordion>,
+    <DataManagePanel
+      state={baseState}
+      onImport={onImport}
+    />,
   );
 }
 

@@ -4,6 +4,7 @@ import { useQuickEditBookmarkPaneState } from "@/features/quick-edit/model/useQu
 import { QuickEditBookmarkFolder } from "@/features/quick-edit/ui/quick-edit/QuickEditBookmarkFolder";
 import { QuickEditPaneMessage } from "@/features/quick-edit/ui/quick-edit/QuickEditPaneMessage";
 import { QuickEditSearchInput } from "@/features/quick-edit/ui/quick-edit/QuickEditSearchInput";
+import { ListRowSkeleton } from "@/shared/ui/skeletons";
 import type { Category } from "@/shared/types/category";
 import type { SiteLink } from "@/shared/types/link";
 
@@ -48,7 +49,11 @@ export function QuickEditBookmarkPane({
   }
 
   if (loading) {
-    return <QuickEditPaneMessage title="加载书签中..." />;
+    return (
+      <div role="status" aria-label="正在加载书签">
+        <ListRowSkeleton count={6} className="p-2" />
+      </div>
+    );
   }
 
   const hasAnyBookmarks = categories.some((category) => category.links.length > 0);

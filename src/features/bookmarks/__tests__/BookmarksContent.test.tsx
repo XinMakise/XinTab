@@ -95,7 +95,7 @@ describe("BookmarksContent", () => {
   it("renders loading branch", () => {
     renderComponent({ status: { error: null, loading: true } });
 
-    expect(screen.getByText("正在读取书签…")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "正在读取书签" })).toBeInTheDocument();
   });
 
   it("renders all-layout sections with show more button", () => {
