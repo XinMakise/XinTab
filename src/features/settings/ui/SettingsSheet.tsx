@@ -3,6 +3,7 @@ import {
   DatabaseBackup,
   History,
   Image as ImageIcon,
+  Info,
   LayoutGrid,
   Palette,
   Search,
@@ -38,8 +39,21 @@ const DataManagePanel = lazy(() =>
     default: panel,
   })),
 );
+// 更新面板只在切到「关于与更新」时才需要，不进首屏主包。
+const UpdatePanel = lazy(() =>
+  import("@/features/update/ui/UpdatePanel").then(({ UpdatePanel: panel }) => ({
+    default: panel,
+  })),
+);
 
-type SectionId = "appearance" | "layout" | "search" | "recent-visits" | "site-icon" | "data";
+type SectionId =
+  | "appearance"
+  | "layout"
+  | "search"
+  | "recent-visits"
+  | "site-icon"
+  | "data"
+  | "about";
 
 type SectionDef = {
   id: SectionId;
@@ -63,6 +77,7 @@ const SECTIONS: SectionDef[] = [
   { id: "recent-visits", label: "最近访问", icon: History, manualOnly: true },
   { id: "site-icon", label: "站点图标", icon: ImageIcon, manualOnly: true },
   { id: "data", label: "数据与备份", icon: DatabaseBackup, manualOnly: true },
+  { id: "about", label: "关于与更新", icon: Info },
 ];
 
 export function SettingsSheet({
@@ -148,6 +163,15 @@ export function SettingsSheet({
             />
           </Suspense>
         ) : null;
+      case "about":
+        // 书签页没有数据分组，所以不提供"更新前先备份"的跳转。
+        return (
+          <Suspense fallback={<ListRowSkeleton count={4} />}>
+            <UpdatePanel
+              onOpenBackup={manualModel ? () => setActiveSection("data") : undefined}
+            />
+          </Suspense>
+        );
       default:
         return null;
     }
