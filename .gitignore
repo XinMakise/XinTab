@@ -67,6 +67,7 @@ AGENTS.local.md
 .lovable/
 .playwright-mcp/
 .codex-tmp/
+.workbuddy/
 # Local-only doc drafts
 docs/local/
 docs/private/

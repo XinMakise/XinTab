@@ -29,11 +29,80 @@ const releaseSchema = z.object({
 
 export type GithubRelease = z.infer<typeof releaseSchema>;
 
+/**
+ * 失败原因分类。
+ *
+ * 界面要据此区分「查不到更新」和「压根没查成功」——两者文案完全相反，
+ * 混在一起就会出现「403 报错」和「已是最新版本」同时出现的情况。
+ */
+export type UpdateCheckErrorKind =
+  | "rate-limited"
+  | "no-release"
+  | "http"
+  | "shape"
+  | "timeout"
+  | "network";
+
 export class UpdateCheckError extends Error {
-  constructor(message: string) {
+  readonly kind: UpdateCheckErrorKind;
+
+  /** 限流时 GitHub 给出的恢复时间（毫秒时间戳），未知则为 null。 */
+  readonly retryAt: number | null;
+
+  constructor(
+    message: string,
+    { kind = "http", retryAt = null }: { kind?: UpdateCheckErrorKind; retryAt?: number | null } = {},
+  ) {
     super(message);
     this.name = "UpdateCheckError";
+    this.kind = kind;
+    this.retryAt = retryAt;
   }
+}
+
+/** 测试里的 Response 桩没有 headers，读不到就当没有。 */
+function readHeader(response: Response, name: string): string | null {
+  const value = (response as { headers?: Headers }).headers?.get?.(name);
+  return value ?? null;
+}
+
+/**
+ * 解析限流恢复时间：`retry-after` 是相对秒数，`x-ratelimit-reset` 是 UTC 秒。
+ * 两者都缺时返回 null，调用方给不出具体等待时间就不硬编一个。
+ */
+function parseRetryAt(response: Response, now: number): number | null {
+  const retryAfter = Number.parseInt(readHeader(response, "retry-after") ?? "", 10);
+  if (Number.isFinite(retryAfter) && retryAfter > 0) return now + retryAfter * 1000;
+
+  const reset = Number.parseInt(readHeader(response, "x-ratelimit-reset") ?? "", 10);
+  if (Number.isFinite(reset) && reset > 0) return reset * 1000;
+
+  return null;
+}
+
+/**
+ * 403/429 基本都是未认证限流（60 次/小时/IP），也可能是代理/网关直接拒绝。
+ * 带上大概的恢复时间，用户才知道「等一会儿」到底要等多久，而不是反复去点。
+ */
+function describeRejection(response: Response, status: number, now: number): UpdateCheckError {
+  const retryAt = parseRetryAt(response, now);
+  const remaining = Number.parseInt(readHeader(response, "x-ratelimit-remaining") ?? "", 10);
+
+  // 403 几乎都是限流（GitHub 对超额请求返回 403 而不是 429），按限流处理更贴近事实。
+  if (status === 403 || status === 429 || remaining === 0 || retryAt) {
+    const waitMinutes = retryAt ? Math.max(1, Math.ceil((retryAt - now) / 60_000)) : null;
+    return new UpdateCheckError(
+      waitMinutes
+        ? `GitHub 接口返回了 ${status}：未登录调用每小时最多 60 次，配额已用完，约 ${waitMinutes} 分钟后重试即可。`
+        : `GitHub 接口返回了 ${status}：未登录调用每小时最多 60 次，配额可能已用完，请过一会儿再试。`,
+      { kind: "rate-limited", retryAt },
+    );
+  }
+
+  return new UpdateCheckError(
+    `GitHub 接口返回了 ${status}，可能是调用过于频繁或网络被代理拦截，请稍后重试。`,
+    { kind: "http", retryAt },
+  );
 }
 
 /** 去掉 tag 常见的 `v` 前缀并去掉首尾空白。 */
@@ -98,7 +167,10 @@ export async function fetchLatestRelease({
 
     // 仓库还没发过 Release 时 GitHub 返回 404，这不是异常状态，只是没有更新可查。
     if (response.status === 404) {
-      throw new UpdateCheckError("仓库还没有发布任何 Release。");
+      throw new UpdateCheckError("仓库还没有发布任何 Release。", { kind: "no-release" });
+    }
+    if (response.status === 403 || response.status === 429) {
+      throw describeRejection(response, response.status, Date.now());
     }
     if (!response.ok) {
       throw new UpdateCheckError(`GitHub 返回了异常状态（${response.status}）。`);
@@ -106,16 +178,16 @@ export async function fetchLatestRelease({
 
     const parsed = releaseSchema.safeParse(await response.json());
     if (!parsed.success) {
-      throw new UpdateCheckError("GitHub 返回的数据格式无法识别。");
+      throw new UpdateCheckError("GitHub 返回的数据格式无法识别。", { kind: "shape" });
     }
 
     return parsed.data;
   } catch (error) {
     if (error instanceof UpdateCheckError) throw error;
     if (error instanceof DOMException && error.name === "AbortError") {
-      throw new UpdateCheckError("检查更新超时，请稍后重试。");
+      throw new UpdateCheckError("检查更新超时，请稍后重试。", { kind: "timeout" });
     }
-    throw new UpdateCheckError("无法连接 GitHub，请检查网络后重试。");
+    throw new UpdateCheckError("无法连接 GitHub，请检查网络后重试。", { kind: "network" });
   } finally {
     clearTimeout(timeoutId);
   }

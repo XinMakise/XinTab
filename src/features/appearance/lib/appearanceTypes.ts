@@ -45,6 +45,8 @@ export type AppearancePresetGroupId =
   | "rose_pine";
 
 export type AppearanceSettings = {
+  /** 结构版本，用于一次性迁移老配置；缺失视为 v1。 */
+  schemaVersion?: number;
   mode: "preset" | "custom";
   themeMode: ThemeMode;
   presetGroupId: AppearancePresetGroupId;

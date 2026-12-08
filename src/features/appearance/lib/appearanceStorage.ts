@@ -11,10 +11,20 @@ import {
   type AppearanceSettings,
 } from "./appearanceTypes";
 
+/**
+ * 外观配置的结构版本。
+ *
+ * v2 之前没有这个字段，且默认是深色；升到 v2 时默认改成浅色并配了内置背景，
+ * 老配置在**读取时**迁移一次（见 `migrateStoredAppearance`），导入备份不受影响。
+ */
+const APPEARANCE_SCHEMA_VERSION = 2;
+
 export function defaultAppearance(): AppearanceSettings {
   return {
+    schemaVersion: APPEARANCE_SCHEMA_VERSION,
     mode: "preset",
-    themeMode: "dark",
+    // 默认浅色：新标签页主要在白天使用，浅色配默认背景图的观感更接近「空白纸」。
+    themeMode: "light",
     presetGroupId: "rose_pine",
     custom: {
       backgroundHex: "#f4f7fb",
@@ -57,8 +67,7 @@ function normalizeHexColor(value: unknown, fallback: string): string {
 
 export function normalizeAppearanceSettings(value: unknown): AppearanceSettings {
   const defaults = defaultAppearance();
-  const saved = isRecord(value) ? value : {};
-  const custom = isRecord(saved.custom) ? saved.custom : {};
+  const saved = isRecord(value) ? value : {};  const custom = isRecord(saved.custom) ? saved.custom : {};
   const savedFontScale =
     typeof saved.fontScale === "number" && Number.isFinite(saved.fontScale)
       ? saved.fontScale
@@ -70,8 +79,10 @@ export function normalizeAppearanceSettings(value: unknown): AppearanceSettings 
   const cardOpacity = clampNumber(saved.cardOpacity, defaults.cardOpacity, 0, 1);
 
   return {
+    schemaVersion: APPEARANCE_SCHEMA_VERSION,
     mode: saved.mode === "custom" ? "custom" : "preset",
-    themeMode: saved.themeMode === "light" ? "light" : "dark",
+    // 缺失或非法的取值落到默认的浅色，而不是硬编码成深色。
+    themeMode: saved.themeMode === "dark" ? "dark" : "light",
     presetGroupId,
     custom: {
       backgroundHex: normalizeHexColor(custom.backgroundHex, defaults.custom.backgroundHex),
@@ -124,9 +135,21 @@ export function normalizeAppearanceSettings(value: unknown): AppearanceSettings 
   };
 }
 
+/**
+ * 老配置（没有 schemaVersion 或低于当前版本）只迁移主题模式：
+ * 默认改浅色这件事应该对已在用的用户生效，否则他们永远见不到新默认值。
+ * 只动 `themeMode`，其余选项一律按原样保留。
+ */
+function migrateStoredAppearance(value: unknown): unknown {
+  if (!isRecord(value)) return value;
+  const version = typeof value.schemaVersion === "number" ? value.schemaVersion : 1;
+  if (version >= APPEARANCE_SCHEMA_VERSION) return value;
+  return { ...value, schemaVersion: APPEARANCE_SCHEMA_VERSION, themeMode: "light" };
+}
+
 export async function loadAppearance(): Promise<AppearanceSettings> {
   const saved = await storage.get<unknown>(APPEARANCE_STORAGE_KEY);
-  return normalizeAppearanceSettings(saved);
+  return normalizeAppearanceSettings(migrateStoredAppearance(saved));
 }
 
 export async function saveAppearance(next: AppearanceSettings): Promise<void> {

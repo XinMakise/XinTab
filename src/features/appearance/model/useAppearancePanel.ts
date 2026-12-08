@@ -2,9 +2,8 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { toast } from "@/shared/ui/primitives/use-toast";
 
-import {
-  APPEARANCE_BG_KEY,
-} from "../lib/backgroundImageStore";
+import { APPEARANCE_BG_KEY } from "../lib/backgroundImageStore";
+import { BACKGROUND_NONE_KEY, BUILTIN_BACKGROUND_URL } from "../lib/defaultBackground";
 import {
   getCurrentAppearance,
   getCurrentBackgroundImageDataUrl,
@@ -76,10 +75,10 @@ export function useAppearancePanel() {
     const bgTouched = opts?.bgTouched === true;
     const bg = bgTouched ? (opts?.bgDataUrl ?? null) : bgPreviewRef.current;
 
-    const toSave: AppearanceSettings = {
-      ...next,
-      backgroundImageKey: bgTouched ? (bg ? APPEARANCE_BG_KEY : null) : next.backgroundImageKey,
-    };
+    // `backgroundImageKey` 由调用方决定（上传 = 用户图 / 移除 = "none" /
+    // 恢复默认 = null → 内置图），这里不再按「有没有图」反推，否则
+    // 「恢复默认」会被当成「移除背景」，默认背景就再也回不来了。
+    const toSave: AppearanceSettings = { ...next };
 
     if (bgTouched) {
       bgPreviewRef.current = bg;
@@ -106,14 +105,17 @@ export function useAppearancePanel() {
 
   const removeBackground = useCallback(() => {
     bgPreviewRef.current = null;
+    setBgPreview(null);
     void persist(
-      { ...appearance, backgroundImageKey: null },
+      { ...appearance, backgroundImageKey: BACKGROUND_NONE_KEY },
       { bgTouched: true, bgDataUrl: null },
     );
   }, [appearance, persist]);
 
   const resetAppearance = useCallback(() => {
-    bgPreviewRef.current = null;
+    // 恢复默认 = 回到内置背景，而不是「无背景」。
+    bgPreviewRef.current = BUILTIN_BACKGROUND_URL;
+    setBgPreview(BUILTIN_BACKGROUND_URL);
     void persist(defaultAppearance(), { bgTouched: true, bgDataUrl: null });
   }, [persist]);
 

@@ -9,4 +9,4 @@ export {
   normalizeVersion,
   UpdateCheckError,
 } from "./lib/githubReleases";
-export type { GithubRelease } from "./lib/githubReleases";
+export type { GithubRelease, UpdateCheckErrorKind } from "./lib/githubReleases";

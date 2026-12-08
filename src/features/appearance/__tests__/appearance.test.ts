@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   applyAppearance,
+  BACKGROUND_NONE_KEY,
   defaultAppearance,
   getAppearanceLayoutMetrics,
   normalizeAppearanceSettings,
@@ -14,7 +15,7 @@ describe("appearance", () => {
   it("uses the bundled default appearance settings", () => {
     expect(defaultAppearance()).toMatchObject({
       mode: "preset",
-      themeMode: "dark",
+      themeMode: "light",
       presetGroupId: "rose_pine",
       radiusRem: 1.25,
       fontScale: 1,
@@ -140,6 +141,27 @@ describe("appearance", () => {
       },
       cardOpacity: 0.5,
     });
+  });
+
+  it("paints the bundled default background when nothing was chosen", async () => {
+    await setCurrentAppearance(defaultAppearance(), {
+      persist: false,
+      backgroundImageDataUrl: null,
+    });
+
+    // 断言 CSS 变量：index.css 里 body 的 background-image 读的就是它。
+    expect(document.documentElement.style.getPropertyValue("--app-bg-image")).toContain(
+      "backgrounds/default.webp",
+    );
+  });
+
+  it("keeps the page backgroundless after the user removes it", async () => {
+    await setCurrentAppearance(
+      { ...defaultAppearance(), backgroundImageKey: BACKGROUND_NONE_KEY },
+      { persist: false, backgroundImageDataUrl: null },
+    );
+
+    expect(document.documentElement.style.getPropertyValue("--app-bg-image")).toBe("none");
   });
 
   it("recalculates automatic interface scale when the viewport environment changes", async () => {
