@@ -9,7 +9,6 @@ import type {
 } from "@/features/settings";
 import { SEARCH_SETTINGS_KEY, defaultSearchSettings } from "@/features/search";
 import { applySiteIconSettings, SITE_ICON_SETTINGS_KEY } from "@/entities/link";
-import { AccordionContent, AccordionItem, AccordionTrigger } from "@/shared/ui/primitives/accordion";
 
 const { storageGetMock, storageSetMock } = vi.hoisted(() => ({
   storageGetMock: vi.fn(),
@@ -23,12 +22,11 @@ class ResizeObserverMock {
 }
 
 vi.mock("@/features/appearance/ui/AppearancePanel", () => ({
-  AppearancePanel: () => (
-    <AccordionItem value="appearance">
-      <AccordionTrigger>外观主题</AccordionTrigger>
-      <AccordionContent>appearance</AccordionContent>
-    </AccordionItem>
-  ),
+  AppearancePanel: () => <div>外观面板占位</div>,
+}));
+
+vi.mock("@/features/backup/ui/DataManagePanel", () => ({
+  DataManagePanel: () => <div>数据与备份占位</div>,
 }));
 
 vi.mock("@/features/settings/ui/LayoutSettingsPanel", () => ({
@@ -41,50 +39,16 @@ vi.mock("@/features/settings/ui/LayoutSettingsPanel", () => ({
     onLayoutChange?: (layout: "top" | "left" | "all") => void;
     onColumnsPerRowChange?: (columns: number) => void;
   }) => (
-    <AccordionItem value="layout">
-      <AccordionTrigger>布局与显示</AccordionTrigger>
-      <AccordionContent>
-        <div>{`layout-${layout ?? "none"}`}</div>
-        <button type="button" onClick={() => onLayoutChange?.("all")}>
-          切换为全部分类纵向
-        </button>
-        <button type="button" onClick={() => onColumnsPerRowChange?.(4)}>
-          每行卡片数改为 4
-        </button>
-      </AccordionContent>
-    </AccordionItem>
+    <div>
+      <div>{`layout-${layout ?? "none"}`}</div>
+      <button type="button" onClick={() => onLayoutChange?.("all")}>
+        切换为全部分类纵向
+      </button>
+      <button type="button" onClick={() => onColumnsPerRowChange?.(4)}>
+        每行卡片数改为 4
+      </button>
+    </div>
   ),
-}));
-
-vi.mock("@/features/manual-nav/ui/CategoryManagePanel", () => ({
-  CategoryManagePanel: () => (
-    <AccordionItem value="categories">
-      <AccordionTrigger>内容管理</AccordionTrigger>
-      <AccordionContent>categories</AccordionContent>
-    </AccordionItem>
-  ),
-}));
-
-vi.mock("@/features/backup/ui/DataManagePanel", () => ({
-  DataManagePanel: () => null,
-}));
-
-vi.mock("@/features/quick-edit/ui/QuickEditDialog", () => ({
-  QuickEditDialog: ({
-    open,
-    onOpenChange,
-  }: {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-  }) =>
-    open ? (
-      <div>
-        <div>快速编辑对话框</div>
-        <button type="button" onClick={() => onOpenChange(false)}>
-          关闭快速编辑
-        </button>
-      </div>
-    ) : null,
 }));
 
 vi.mock("@/shared/ui/primitives/use-toast", () => ({
@@ -198,6 +162,17 @@ function createBookmarksModel(
   };
 }
 
+async function openSheet(triggerName = "打开设置") {
+  fireEvent.click(screen.getByRole("button", { name: triggerName }));
+  await waitFor(() => {
+    expect(screen.getByText("设置")).toBeInTheDocument();
+  });
+}
+
+function switchSection(name: string) {
+  fireEvent.click(screen.getByRole("button", { name }));
+}
+
 describe("SettingsSheet", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -211,40 +186,70 @@ describe("SettingsSheet", () => {
     HTMLElement.prototype.scrollIntoView = vi.fn();
   });
 
-  it("opens the sheet and forwards homepage recent-visits toggle through SearchSettingsPanel", async () => {
-    const onShowRecentVisitsChange = vi.fn();
+  it("lists every preference section on the homepage and defaults to appearance", async () => {
+    render(
+      <SettingsSheet
+        model={createManualModel()}
+        trigger={<button type="button">打开设置</button>}
+      />,
+    );
+
+    await openSheet();
+
+    for (const name of ["外观", "布局", "搜索", "最近访问", "站点图标", "数据与备份"]) {
+      expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    }
+    expect(await screen.findByText("外观面板占位")).toBeInTheDocument();
+  });
+
+  it("hides homepage-only sections on the bookmarks page", async () => {
+    render(
+      <SettingsSheet
+        model={createBookmarksModel()}
+        trigger={<button type="button">打开收藏设置</button>}
+      />,
+    );
+
+    await openSheet("打开收藏设置");
+
+    expect(screen.getByRole("button", { name: "外观" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "布局" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "搜索" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "最近访问" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "数据与备份" })).not.toBeInTheDocument();
+  });
+
+  it("forwards layout changes through LayoutSettingsPanel", async () => {
+    const onCategoryLayoutChange = vi.fn();
+    const onColumnsPerRowChange = vi.fn();
 
     render(
       <SettingsSheet
         model={createManualModel({
-          recentVisits: {
-            showRecentVisits: false,
-            onShowRecentVisitsChange,
+          layout: {
+            categoryLayout: "top",
+            onCategoryLayoutChange,
+            columnsPerRow: 5,
+            onColumnsPerRowChange,
           },
         })}
         trigger={<button type="button">打开设置</button>}
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "打开设置" }));
+    await openSheet();
+    switchSection("布局");
 
-    await waitFor(() => {
-      expect(screen.getByText("设置")).toBeInTheDocument();
-    });
+    expect(await screen.findByText("layout-top")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "搜索与最近访问" }));
+    fireEvent.click(screen.getByRole("button", { name: "切换为全部分类纵向" }));
+    expect(onCategoryLayoutChange).toHaveBeenCalledWith("all");
 
-    await waitFor(() => {
-      expect(screen.getByText("显示最近访问")).toBeInTheDocument();
-    });
-
-    const switches = screen.getAllByRole("switch");
-    fireEvent.click(switches[2]);
-
-    expect(onShowRecentVisitsChange).toHaveBeenCalledWith(true);
+    fireEvent.click(screen.getByRole("button", { name: "每行卡片数改为 4" }));
+    expect(onColumnsPerRowChange).toHaveBeenCalledWith(4);
   });
 
-  it("opens the sheet and forwards bookmarks layout changes through LayoutSettingsPanel", async () => {
+  it("forwards bookmarks layout changes through LayoutSettingsPanel", async () => {
     const onBookmarksLayoutChange = vi.fn();
 
     render(
@@ -259,18 +264,15 @@ describe("SettingsSheet", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "打开收藏设置" }));
-
-    await waitFor(() => {
-      expect(screen.getByText("设置")).toBeInTheDocument();
-    });
+    await openSheet("打开收藏设置");
+    switchSection("布局");
 
     fireEvent.click(await screen.findByRole("button", { name: "切换为全部分类纵向" }));
 
     expect(onBookmarksLayoutChange).toHaveBeenCalledWith("all");
   });
 
-  it("persists search-bar visibility changes through SearchSettingsPanel", async () => {
+  it("persists search-bar visibility changes", async () => {
     render(
       <SettingsSheet
         model={createManualModel()}
@@ -278,10 +280,8 @@ describe("SettingsSheet", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "打开设置" }));
-    fireEvent.click(await screen.findByRole("button", { name: "搜索与最近访问" }));
-
-    expect(screen.queryByText("数量")).not.toBeInTheDocument();
+    await openSheet();
+    switchSection("搜索");
 
     const switches = await screen.findAllByRole("switch");
     fireEvent.click(switches[0]);
@@ -294,7 +294,7 @@ describe("SettingsSheet", () => {
     });
   });
 
-  it("persists search-suggestions visibility changes through SearchSettingsPanel", async () => {
+  it("persists search-suggestions visibility changes", async () => {
     render(
       <SettingsSheet
         model={createManualModel()}
@@ -302,8 +302,8 @@ describe("SettingsSheet", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "打开设置" }));
-    fireEvent.click(await screen.findByRole("button", { name: "搜索与最近访问" }));
+    await openSheet();
+    switchSection("搜索");
 
     const switches = await screen.findAllByRole("switch");
     fireEvent.click(switches[1]);
@@ -316,70 +316,53 @@ describe("SettingsSheet", () => {
     });
   });
 
-  it("persists third-party site icon service changes through SearchSettingsPanel", async () => {
-    render(
-      <SettingsSheet
-        model={createManualModel()}
-        trigger={<button type="button">打开设置</button>}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "打开设置" }));
-    fireEvent.click(await screen.findByRole("button", { name: "搜索与最近访问" }));
-
-    expect(await screen.findByText("使用第三方图标服务")).toBeInTheDocument();
-
-    const switches = await screen.findAllByRole("switch");
-    fireEvent.click(switches[3]);
-
-    await waitFor(() => {
-      expect(storageSetMock).toHaveBeenCalledWith(SITE_ICON_SETTINGS_KEY, {
-        useThirdPartyIconServices: true,
-      });
-    });
-  });
-
-  it("opens and closes QuickEditDialog from the settings sheet", async () => {
-    render(
-      <SettingsSheet
-        model={createManualModel()}
-        trigger={<button type="button">打开设置</button>}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "打开设置" }));
-    expect(screen.queryByText("快速编辑对话框")).not.toBeInTheDocument();
-
-    fireEvent.click(await screen.findByRole("button", { name: "快速编辑" }));
-
-    expect(await screen.findByText("快速编辑对话框")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "关闭快速编辑" }));
-
-    await waitFor(() => {
-      expect(screen.queryByText("快速编辑对话框")).not.toBeInTheDocument();
-    });
-  });
-
-  it("forwards cards-per-row changes through LayoutSettingsPanel", async () => {
-    const onColumnsPerRowChange = vi.fn();
+  it("forwards the recent-visits toggle", async () => {
+    const onShowRecentVisitsChange = vi.fn();
 
     render(
       <SettingsSheet
         model={createManualModel({
-          layout: {
-            columnsPerRow: 5,
-            onColumnsPerRowChange,
+          recentVisits: {
+            showRecentVisits: false,
+            onShowRecentVisitsChange,
           },
         })}
         trigger={<button type="button">打开设置</button>}
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "打开设置" }));
-    fireEvent.click(await screen.findByRole("button", { name: "每行卡片数改为 4" }));
+    await openSheet();
+    switchSection("最近访问");
 
-    expect(onColumnsPerRowChange).toHaveBeenCalledWith(4);
+    expect(await screen.findByText("显示最近访问")).toBeInTheDocument();
+
+    const switches = screen.getAllByRole("switch");
+    fireEvent.click(switches[0]);
+
+    expect(onShowRecentVisitsChange).toHaveBeenCalledWith(true);
+  });
+
+  it("persists third-party site icon service changes", async () => {
+    render(
+      <SettingsSheet
+        model={createManualModel()}
+        trigger={<button type="button">打开设置</button>}
+      />,
+    );
+
+    await openSheet();
+    switchSection("站点图标");
+
+    expect(await screen.findByText("使用第三方图标服务")).toBeInTheDocument();
+
+    const switches = await screen.findAllByRole("switch");
+    fireEvent.click(switches[0]);
+
+    await waitFor(() => {
+      expect(storageSetMock).toHaveBeenCalledWith(SITE_ICON_SETTINGS_KEY, {
+        useThirdPartyIconServices: true,
+      });
+    });
   });
 
   it("opens the sheet when using FloatingSettingsTrigger", async () => {

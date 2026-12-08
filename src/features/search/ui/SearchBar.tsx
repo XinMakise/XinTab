@@ -199,7 +199,7 @@ export function SearchBar({ onSettingsChange }: SearchBarProps) {
         <div
           className={cn(
             "flex items-center gap-2 rounded-xl border bg-searchbar p-2",
-            "transition-[box-shadow,border-color,transform] duration-200 ease-out",
+            "transition-[box-shadow,border-color,transform] duration-base ease-out",
             "shadow-sm",
             inputFocused && "shadow-lg ring-2 ring-ring/40",
           )}

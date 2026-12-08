@@ -5,7 +5,6 @@ export { useBookmarksDnd } from "./model/useBookmarksDnd";
 export { useBookmarksPageState } from "./model/useBookmarksPageState";
 export { useBookmarksWorkspaceProps } from "./model/useBookmarksWorkspaceProps";
 export { useBookmarksPageDialogsState } from "./model/useBookmarksPageDialogsState";
-export { BookmarksLayoutPanel, BookmarksManagePanel } from "./ui/BookmarksPanel";
 export { BookmarksWorkspace } from "./ui/BookmarksWorkspace";
 export { BookmarksPageDialogs } from "./ui/BookmarksPageDialogs";
 export { EditBookmarkDialog } from "./ui/EditBookmarkDialog";

@@ -2,11 +2,14 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { ChromeHistoryItem, ChromeLike } from "@/shared/browser/chrome";
 import {
+  RECENT_VISITS_CONTENT_MAX_WIDTH,
   RECENT_VISITS_LIMIT,
   RECENT_VISITS_MAX,
+  estimateRecentVisitsContentWidth,
   formatRecentVisitTime,
   formatRecentVisitUrl,
   getRecentVisitItems,
+  getRecentVisitsColumnsPerRow,
   getRecentVisitsMinColumnWidth,
   normalizeRecentVisitItems,
 } from "@/features/recent-visits";
@@ -34,6 +37,75 @@ afterEach(() => {
 describe("recentVisits", () => {
   it("scales the recent visits minimum column width", () => {
     expect(getRecentVisitsMinColumnWidth(110, 1.2)).toBe(232);
+  });
+
+  describe("estimateRecentVisitsContentWidth", () => {
+    const originalGetComputedStyle = window.getComputedStyle;
+
+    afterEach(() => {
+      window.getComputedStyle = originalGetComputedStyle;
+    });
+
+    /** 模拟 `html { font-size: calc(16px * --app-font-scale) }` 的结果。 */
+    function mockRootFontSize(px: number) {
+      window.getComputedStyle = ((element: Element) => {
+        if (element === document.documentElement) {
+          return { fontSize: `${px}px` } as CSSStyleDeclaration;
+        }
+        return originalGetComputedStyle(element);
+      }) as typeof window.getComputedStyle;
+    }
+
+    it("treats max-w-6xl as border-box and subtracts padding on wide viewports", () => {
+      mockRootFontSize(16);
+
+      // 1440 → border-box 被 max-w-6xl (72rem = 1152) 截断，再减 lg padding 2 × 32
+      expect(estimateRecentVisitsContentWidth(1440)).toBe(1088);
+      expect(estimateRecentVisitsContentWidth(1920)).toBe(1088);
+      // 1100 未触发 max-width：1100 - 64 = 1036
+      expect(estimateRecentVisitsContentWidth(1100)).toBe(1036);
+    });
+
+    it("applies the sm breakpoint padding (1.5rem per side) between sm and lg", () => {
+      mockRootFontSize(16);
+
+      expect(estimateRecentVisitsContentWidth(1000)).toBe(952);
+      expect(estimateRecentVisitsContentWidth(640)).toBe(592);
+    });
+
+    it("applies the base padding (1rem per side) below the sm breakpoint", () => {
+      mockRootFontSize(16);
+
+      expect(estimateRecentVisitsContentWidth(630)).toBe(598);
+    });
+
+    it("scales padding and max width with the root font size", () => {
+      mockRootFontSize(22.4); // fontScale = 1.4
+
+      // max-w-6xl = 72 × 22.4 = 1612.8；1920 - 2 × 44.8 = 1830.4 → 取 1612.8 - 89.6
+      expect(estimateRecentVisitsContentWidth(1920)).toBe(1523);
+      // 1200 - 89.6 = 1110.4
+      expect(estimateRecentVisitsContentWidth(1200)).toBe(1110);
+    });
+
+    it("falls back to the max content width without a viewport", () => {
+      expect(estimateRecentVisitsContentWidth(undefined)).toBe(RECENT_VISITS_CONTENT_MAX_WIDTH);
+    });
+  });
+
+  describe("getRecentVisitsColumnsPerRow", () => {
+    it("matches CSS auto-fit column count", () => {
+      // 容器 1152、最小列宽 176、间距 12 → floor((1152 + 12) / (176 + 12)) = 6
+      expect(getRecentVisitsColumnsPerRow(1152, 100, 1)).toBe(6);
+      // 6 列至少需要 6 * 176 + 5 * 12 = 1116；少 1px 就退到 5 列
+      expect(getRecentVisitsColumnsPerRow(1116, 100, 1)).toBe(6);
+      expect(getRecentVisitsColumnsPerRow(1115, 100, 1)).toBe(5);
+    });
+
+    it("returns a single column for unusable widths", () => {
+      expect(getRecentVisitsColumnsPerRow(0, 100, 1)).toBe(1);
+      expect(getRecentVisitsColumnsPerRow(Number.NaN, 100, 1)).toBe(1);
+    });
   });
 
   it("merges www and apex hosts into a single recent visit", () => {

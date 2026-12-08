@@ -61,7 +61,7 @@ export function QuickEditSortableNavLink({
 
   const style = {
     transform: CSS.Transform.toString(transform),
-    transition: transition ?? "transform 200ms ease",
+    transition: transition ?? "transform var(--duration-base) var(--ease-out)",
     zIndex: isDragging ? 50 : undefined,
     touchAction: "none",
   };

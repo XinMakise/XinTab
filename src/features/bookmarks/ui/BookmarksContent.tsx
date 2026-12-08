@@ -4,6 +4,7 @@ import {
   type StandardPageLinksContentView,
 } from "@/shared/ui/standard-page/StandardPageLinksContent";
 import { Card } from "@/shared/ui/primitives/card";
+import { CategorySectionSkeleton } from "@/shared/ui/skeletons";
 
 type BookmarksContentStatus = {
   error: string | null;
@@ -48,9 +49,10 @@ export function BookmarksContent({
 
   if (loading) {
     return (
-      <Card className="p-4">
-        <p className="text-sm text-muted-foreground">正在读取书签…</p>
-      </Card>
+      <div className="space-y-6" role="status" aria-label="正在读取书签">
+        <CategorySectionSkeleton cardCount={10} />
+        <CategorySectionSkeleton cardCount={5} />
+      </div>
     );
   }
 

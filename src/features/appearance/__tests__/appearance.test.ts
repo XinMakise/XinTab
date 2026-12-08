@@ -20,7 +20,7 @@ describe("appearance", () => {
       fontScale: 1,
       uiScaleMode: "auto",
       layoutDensity: "standard",
-      font: "crimson_pro",
+      font: "dm_sans",
       cardOpacity: 0.5,
       categoryButtonOpacity: 1,
       cardMaterial: "transparent",

@@ -1,14 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { Card } from "@/shared/ui/primitives/card";
 import { Label } from "@/shared/ui/primitives/label";
 import { Slider } from "@/shared/ui/primitives/slider";
 import { toast } from "@/shared/ui/primitives/use-toast";
-import {
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/shared/ui/primitives/accordion";
 import {
   Select,
   SelectContent,
@@ -162,113 +156,106 @@ export function LayoutSettingsPanel({
   const leftWidthDisabled = layout !== "left";
 
   return (
-    <AccordionItem value="layout" className="border-none">
-      <Card className="p-0">
-        <AccordionTrigger className="px-4">布局与显示</AccordionTrigger>
-        <AccordionContent className="px-4">
-          <div className="space-y-4 rounded-md border bg-muted/20 p-3">
-            <div className="space-y-1">
-              <div className="text-sm font-medium">页面结构</div>
-              <p className="text-xs text-muted-foreground">
-                先决定分类排布方式，再微调卡片密度和可见范围。
-              </p>
-            </div>
+    <div className="space-y-4 rounded-md border bg-muted/20 p-3">
+      <div className="space-y-1">
+        <div className="text-sm font-medium">页面结构</div>
+        <p className="text-xs text-muted-foreground">
+          先决定分类排布方式，再微调卡片密度和可见范围。
+        </p>
+      </div>
 
-            <div className="space-y-2">
-              <Label>布局方式</Label>
-              <Select
-                value={layout}
-                onValueChange={(value) => onLayoutChange(value as LayoutMode)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="选择布局" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="top">顶部横向</SelectItem>
-                  <SelectItem value="left">左侧竖向</SelectItem>
-                  <SelectItem value="all">全部分类纵向</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+      <div className="space-y-2">
+        <Label>布局方式</Label>
+        <Select
+          value={layout}
+          onValueChange={(value) => onLayoutChange(value as LayoutMode)}
+        >
+          <SelectTrigger>
+            <SelectValue placeholder="选择布局" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="top">顶部横向</SelectItem>
+            <SelectItem value="left">左侧竖向</SelectItem>
+            <SelectItem value="all">全部分类纵向</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
 
-            <div className="space-y-2">
-              <Label>卡片密度</Label>
-              <Select
-                value={layoutDensity}
-                onValueChange={(value) =>
-                  void persist({
-                    ...appearance,
-                    layoutDensity: value as AppearanceSettings["layoutDensity"],
-                  })
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="选择密度" />
-                </SelectTrigger>
-                <SelectContent>
-                  {LAYOUT_DENSITY_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {densityDescription ? (
-                <p className="text-xs text-muted-foreground">{densityDescription}</p>
-              ) : null}
-            </div>
+      <div className="space-y-2">
+        <Label>卡片密度</Label>
+        <Select
+          value={layoutDensity}
+          onValueChange={(value) =>
+            void persist({
+              ...appearance,
+              layoutDensity: value as AppearanceSettings["layoutDensity"],
+            })
+          }
+        >
+          <SelectTrigger>
+            <SelectValue placeholder="选择密度" />
+          </SelectTrigger>
+          <SelectContent>
+            {LAYOUT_DENSITY_OPTIONS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {densityDescription ? (
+          <p className="text-xs text-muted-foreground">{densityDescription}</p>
+        ) : null}
+      </div>
 
-            {onColumnsPerRowChange ? (
-              <LayoutSliderField
-                label="每行卡片数"
-                displayValue={`${normalizedColumnsPerRow} 个`}
-                value={normalizedColumnsPerRow}
-                min={COLUMNS_MIN}
-                max={COLUMNS_MAX}
-                step={1}
-                onValueChange={(value) => onColumnsPerRowChange(normalizeColumnsPerRow(value))}
-              />
-            ) : null}
+      {onColumnsPerRowChange ? (
+        <LayoutSliderField
+          label="每行卡片数"
+          displayValue={`${normalizedColumnsPerRow} 个`}
+          value={normalizedColumnsPerRow}
+          min={COLUMNS_MIN}
+          max={COLUMNS_MAX}
+          step={1}
+          onValueChange={(value) => onColumnsPerRowChange(normalizeColumnsPerRow(value))}
+        />
+      ) : null}
 
-            {onMaxVisibleRowsChange ? (
-              <LayoutSliderField
-                label="每分类显示行数"
-                displayValue={`${normalizedVisibleRows} 行`}
-                value={normalizedVisibleRows}
-                min={VISIBLE_ROWS_MIN}
-                max={VISIBLE_ROWS_MAX}
-                step={1}
-                disabled={rowsDisabled}
-                helperText={rowsDisabled ? "仅在全部分类纵向布局下生效。" : "超出后显示“查看更多”按钮。"}
-                onValueChange={(value) => onMaxVisibleRowsChange(normalizeVisibleRows(value))}
-              />
-            ) : null}
+      {onMaxVisibleRowsChange ? (
+        <LayoutSliderField
+          label="每分类显示行数"
+          displayValue={`${normalizedVisibleRows} 行`}
+          value={normalizedVisibleRows}
+          min={VISIBLE_ROWS_MIN}
+          max={VISIBLE_ROWS_MAX}
+          step={1}
+          disabled={rowsDisabled}
+          helperText={rowsDisabled ? "仅在全部分类纵向布局下生效。" : "超出后显示“查看更多”按钮。"}
+          onValueChange={(value) => onMaxVisibleRowsChange(normalizeVisibleRows(value))}
+        />
+      ) : null}
 
-            <LayoutSliderField
-              label="左侧分类宽度"
-              displayValue={`${normalizedLeftCategoryWidth}px`}
-              value={normalizedLeftCategoryWidth}
-              min={LEFT_CATEGORY_WIDTH_MIN}
-              max={LEFT_CATEGORY_WIDTH_MAX}
-              step={4}
-              disabled={leftWidthDisabled}
-              helperText={leftWidthDisabled ? "切换为左侧竖向布局后生效。" : "用于控制左侧分类栏的占宽。"}
-              onValueChange={(value) =>
-                preview({
-                  ...appearance,
-                  leftCategoryWidthPx: normalizeLeftCategoryWidth(value),
-                })
-              }
-              onValueCommit={(value) =>
-                void persist({
-                  ...appearance,
-                  leftCategoryWidthPx: normalizeLeftCategoryWidth(value),
-                })
-              }
-            />
-          </div>
-        </AccordionContent>
-      </Card>
-    </AccordionItem>
+      <LayoutSliderField
+        label="左侧分类宽度"
+        displayValue={`${normalizedLeftCategoryWidth}px`}
+        value={normalizedLeftCategoryWidth}
+        min={LEFT_CATEGORY_WIDTH_MIN}
+        max={LEFT_CATEGORY_WIDTH_MAX}
+        step={4}
+        disabled={leftWidthDisabled}
+        helperText={leftWidthDisabled ? "切换为左侧竖向布局后生效。" : "用于控制左侧分类栏的占宽。"}
+        onValueChange={(value) =>
+          preview({
+            ...appearance,
+            leftCategoryWidthPx: normalizeLeftCategoryWidth(value),
+          })
+        }
+        onValueCommit={(value) =>
+          void persist({
+            ...appearance,
+            leftCategoryWidthPx: normalizeLeftCategoryWidth(value),
+          })
+        }
+      />
+    </div>
   );
 }

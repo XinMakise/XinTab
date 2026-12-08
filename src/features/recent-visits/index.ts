@@ -1,4 +1,5 @@
 export { useRecentVisits } from "./model/useRecentVisits";
+export { useRecentVisitsContentWidth } from "./model/useRecentVisitsContentWidth";
 export { RecentVisitCard } from "./ui/RecentVisitCard";
 export { RecentVisitsSection } from "./ui/RecentVisitsSection";
 export {

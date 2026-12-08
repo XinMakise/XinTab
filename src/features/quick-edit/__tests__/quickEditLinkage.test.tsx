@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { SettingsSheet } from "@/features/settings/ui/SettingsSheet";
-import type { ManualSettingsSheetModel } from "@/features/settings";
+import { QuickEditDialog } from "@/features/quick-edit/ui/QuickEditDialog";
 import { qeBookmarkLinkId, qeManualCategoryId } from "@/shared/lib/dnd/dndUtils";
 import type { Category } from "@/shared/types/category";
 import type { SiteLink } from "@/shared/types/link";
@@ -23,31 +22,6 @@ class ResizeObserverMock {
   unobserve() {}
   disconnect() {}
 }
-
-vi.mock("@/features/appearance/ui/AppearancePanel", () => ({
-  AppearancePanel: () => null,
-}));
-
-vi.mock("@/features/manual-nav/ui/CategoryManagePanel", () => ({
-  CategoryManagePanel: () => null,
-}));
-
-vi.mock("@/features/backup/ui/DataManagePanel", () => ({
-  DataManagePanel: () => null,
-}));
-
-vi.mock("@/features/settings/ui/SearchSettingsPanel", () => ({
-  SearchSettingsPanel: () => null,
-}));
-
-vi.mock("@/features/settings/ui/LayoutSettingsPanel", () => ({
-  LayoutSettingsPanel: () => null,
-}));
-
-vi.mock("@/features/bookmarks/ui/BookmarksPanel", () => ({
-  BookmarksLayoutPanel: () => null,
-  BookmarksManagePanel: () => null,
-}));
 
 vi.mock("@/shared/ui/primitives/use-toast", () => ({
   toast: vi.fn(),
@@ -103,18 +77,17 @@ vi.mock("@/features/quick-edit/model/useQuickEditDnd", async () => {
   };
 });
 
-function QuickEditSettingsHarness() {
+function QuickEditHarness() {
   const [categories, setCategories] = useState<Category[]>([
     { id: "cat-1", name: "常用", links: [] },
   ]);
 
-  const model: ManualSettingsSheetModel = {
-    kind: "manual",
-    categoryManagement: {
-      categories,
-      onCreateCategory: () => {},
-      onDeleteCategory: () => {},
-      onAddLink: (categoryId, link) => {
+  return (
+    <QuickEditDialog
+      open
+      onOpenChange={() => {}}
+      categories={categories}
+      onAddLink={(categoryId, link) => {
         setCategories((prev) =>
           prev.map((category) =>
             category.id === categoryId
@@ -122,38 +95,12 @@ function QuickEditSettingsHarness() {
               : category,
           ),
         );
-      },
-      onRemoveLink: () => {},
-      onUpdateLinkTitle: () => {},
-      onMoveLink: () => {},
-    },
-    layout: {
-      categoryLayout: "top",
-      onCategoryLayoutChange: () => {},
-      maxVisibleRows: 3,
-      onMaxVisibleRowsChange: () => {},
-      columnsPerRow: 5,
-      onColumnsPerRowChange: () => {},
-    },
-    recentVisits: {
-      showRecentVisits: true,
-      onShowRecentVisitsChange: () => {},
-      recentVisitsRows: 2,
-      onRecentVisitsRowsChange: () => {},
-      recentVisitsCardSize: 100,
-      onRecentVisitsCardSizeChange: () => {},
-    },
-    appearance: {},
-    dataManagement: {
-      state: { categories },
-      onImport: () => {},
-    },
-  };
-
-  return (
-    <SettingsSheet
-      model={model}
-      trigger={<button type="button">打开设置</button>}
+      }}
+      onRemoveLink={() => {}}
+      onUpdateLinkTitle={() => {}}
+      onMoveLink={() => {}}
+      onCreateCategory={() => {}}
+      onDeleteCategory={() => {}}
     />
   );
 }
@@ -169,16 +116,8 @@ describe("quick edit linkage", () => {
     HTMLElement.prototype.scrollIntoView = vi.fn();
   });
 
-  it("adds a dragged Chrome bookmark into the target manual category through SettingsSheet", async () => {
-    render(<QuickEditSettingsHarness />);
-
-    fireEvent.click(screen.getByRole("button", { name: "打开设置" }));
-    // Warm the lazy chunk so this linkage test does not race the dynamic
-    // import under a fully parallel test run.
-    await act(async () => {
-      await import("@/features/quick-edit/ui/QuickEditDialog");
-    });
-    fireEvent.click(await screen.findByRole("button", { name: "快速编辑" }));
+  it("adds a dragged Chrome bookmark into the target manual category", async () => {
+    render(<QuickEditHarness />);
 
     await waitFor(() => {
       expect(screen.getByText("我的导航")).toBeInTheDocument();
@@ -192,8 +131,6 @@ describe("quick edit linkage", () => {
     await waitFor(() => {
       expect(screen.getByText("Docs")).toBeInTheDocument();
     });
-    // 该用例要动态 import 懒加载 chunk 并串起多段异步等待，单独运行约 2s，
-    // 但全量并行时 CPU 争用会超过默认 5s；放宽到 20s 消除偶发超时。
+    // 该用例串起多段异步等待，全量并行时 CPU 争用可能超过默认 5s；放宽到 20s。
   }, 20_000);
 });
-

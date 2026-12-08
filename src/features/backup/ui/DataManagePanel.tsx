@@ -2,15 +2,9 @@ import { useRef, useState } from "react";
 import { AlertCircle, Download, Upload } from "lucide-react";
 
 import { Button } from "@/shared/ui/primitives/button";
-import { Card } from "@/shared/ui/primitives/card";
 import { Input } from "@/shared/ui/primitives/input";
 import { Label } from "@/shared/ui/primitives/label";
 import { Switch } from "@/shared/ui/primitives/switch";
-import {
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/shared/ui/primitives/accordion";
 import {
   Dialog,
   DialogContent,
@@ -124,69 +118,66 @@ export function DataManagePanel({
 
   return (
     <>
-      <AccordionItem value="data" className="border-none">
-        <Card className="p-0">
-          <AccordionTrigger className="px-4">数据管理</AccordionTrigger>
-          <AccordionContent className="px-4">
-            <div className="space-y-4">
-              <div className="rounded-md border p-3 bg-muted/30">
-                <div className="text-sm font-medium mb-2">当前数据</div>
-                <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
-                  <div>分类数量：{state.categories.length}</div>
-                  <div>链接数量：{totalLinks}</div>
-                </div>
-              </div>
+      <div className="space-y-4 rounded-md border bg-muted/20 p-3">
+        <div className="space-y-1">
+          <div className="text-sm font-medium">备份与迁移</div>
+          <p className="text-xs text-muted-foreground">
+            将导航数据及相关设置导出为 JSON 文件，可用于备份或迁移。
+          </p>
+        </div>
 
-              <div className="space-y-2">
-                <Label>导出数据</Label>
-                <p className="text-xs text-muted-foreground">
-                  将导航数据及相关设置导出为 JSON 文件，可用于备份或迁移
-                </p>
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="include-bg" className="text-xs text-muted-foreground cursor-pointer">
-                    包含背景图片
-                  </Label>
-                  <Switch
-                    id="include-bg"
-                    checked={includeBackground}
-                    onCheckedChange={setIncludeBackground}
-                  />
-                </div>
-                <Button
-                  variant="secondary"
-                  className="w-full"
-                  onClick={handleExport}
-                >
-                  <Download className="mr-2 h-4 w-4" />
-                  导出到文件
-                </Button>
-              </div>
+        <div className="rounded-md border p-3 bg-muted/30">
+          <div className="text-sm font-medium mb-2">当前数据</div>
+          <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
+            <div>分类数量：{state.categories.length}</div>
+            <div>链接数量：{totalLinks}</div>
+          </div>
+        </div>
 
-              <div className="space-y-2">
-                <Label>导入数据</Label>
-                <p className="text-xs text-muted-foreground">
-                  从 JSON 文件导入分类和链接
-                </p>
-                <Button
-                  variant="secondary"
-                  className="w-full"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <Upload className="mr-2 h-4 w-4" />
-                  从文件导入
-                </Button>
-                <Input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".json,application/json"
-                  className="hidden"
-                  onChange={handleFileSelect}
-                />
-              </div>
-            </div>
-          </AccordionContent>
-        </Card>
-      </AccordionItem>
+        <div className="space-y-2">
+          <Label>导出数据</Label>
+          <div className="flex items-center justify-between">
+            <Label htmlFor="include-bg" className="text-xs text-muted-foreground cursor-pointer">
+              包含背景图片
+            </Label>
+            <Switch
+              id="include-bg"
+              checked={includeBackground}
+              onCheckedChange={setIncludeBackground}
+            />
+          </div>
+          <Button
+            variant="secondary"
+            className="w-full"
+            onClick={handleExport}
+          >
+            <Download className="mr-2 h-4 w-4" />
+            导出到文件
+          </Button>
+        </div>
+
+        <div className="space-y-2">
+          <Label>导入数据</Label>
+          <p className="text-xs text-muted-foreground">
+            从 JSON 文件导入分类和链接
+          </p>
+          <Button
+            variant="secondary"
+            className="w-full"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Upload className="mr-2 h-4 w-4" />
+            从文件导入
+          </Button>
+          <Input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={handleFileSelect}
+          />
+        </div>
+      </div>
 
       <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
         <DialogContent>

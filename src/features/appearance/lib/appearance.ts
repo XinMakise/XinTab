@@ -385,10 +385,10 @@ export function applyAppearance(
   setCssVar(
     "--app-font-family",
     settings.font === "system"
-      ? "ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif"
+      ? "ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans', sans-serif"
       : settings.font === "crimson_pro"
-        ? "'Crimson Pro', ui-serif, Georgia, Cambria, 'Times New Roman', Times, serif"
-        : "'DM Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif",
+        ? "'Crimson Pro', ui-serif, Georgia, Cambria, 'Times New Roman', Times, 'Songti SC', 'SimSun', 'Noto Serif CJK SC', serif"
+        : "'DM Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans', sans-serif",
   );
 
   const dataUrl = opts?.backgroundImageDataUrl ?? null;

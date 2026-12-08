@@ -8,6 +8,11 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/icon-32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/icons/icon-16.png" />
 
+    <!-- 预加载默认字体，避免首帧先回退到系统字体再替换（FOUT）。
+         只预载正文与强调两个字重，其余按需加载。 -->
+    <link rel="preload" href="/fonts/dm-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/dm-sans-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin />
+
     <!-- 防止加载闪烁：初始隐藏内容，等待外观初始化完成 -->
     <style>
       /* 初始状态：内容不可见且不可交互，避免水合完成前修改设置 */

@@ -19,6 +19,7 @@ type ManualNavWorkspaceProps = Pick<
   activeDragCategory: Category | null;
   dragOverlayModifiers?: ComponentProps<typeof ManualNavDragOverlay>["modifiers"];
   onOpenSettings?: () => void;
+  onOpenQuickEdit?: () => void;
 };
 
 export function ManualNavWorkspace({
@@ -28,11 +29,16 @@ export function ManualNavWorkspace({
   activeDragCategory,
   dragOverlayModifiers,
   onOpenSettings,
+  onOpenQuickEdit,
   ...dndProps
 }: ManualNavWorkspaceProps) {
   return (
     <DndContext {...dndProps}>
-      <ManualNavContent model={contentModel} onOpenSettings={onOpenSettings} />
+      <ManualNavContent
+        model={contentModel}
+        onOpenSettings={onOpenSettings}
+        onOpenQuickEdit={onOpenQuickEdit}
+      />
 
       <ManualNavDragOverlay
         activeRecentVisit={activeRecentVisit}

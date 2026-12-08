@@ -1,15 +1,13 @@
-import { useLayoutEffect, useRef, useState } from "react";
 import { History } from "lucide-react";
 
 import { getRuntimeRecentVisitsCardScale } from "@/shared/lib/appScale";
-import { useViewportMetrics } from "@/shared/lib/hooks/useViewportMetrics";
 import { RecentVisitCard } from "@/features/recent-visits/ui/RecentVisitCard";
 import {
-  estimateRecentVisitsContentWidth,
   getRecentVisitsMinColumnWidth,
   getRecentVisitsVisibleCount,
   normalizeRecentVisitsCardSize,
   normalizeRecentVisitsRows,
+  useRecentVisitsContentWidth,
 } from "@/features/recent-visits";
 import type { RecentVisitItem } from "@/shared/types/recent-visit";
 
@@ -24,11 +22,7 @@ export function RecentVisitsSection({
   cardSize?: number;
   onRemoveItem?: (itemId: string) => void;
 }) {
-  const sectionRef = useRef<HTMLElement | null>(null);
-  const { width: viewportWidth, version: layoutScaleVersion } = useViewportMetrics();
-  const [containerWidth, setContainerWidth] = useState(() =>
-    estimateRecentVisitsContentWidth(typeof window === "undefined" ? undefined : window.innerWidth),
-  );
+  const containerWidth = useRecentVisitsContentWidth();
   const normalizedCardSize = normalizeRecentVisitsCardSize(cardSize);
   const normalizedRows = normalizeRecentVisitsRows(rows);
   const recentVisitsLayoutScale = getRuntimeRecentVisitsCardScale();
@@ -44,31 +38,10 @@ export function RecentVisitsSection({
   );
   const visibleItems = items.slice(0, visibleCount);
 
-  useLayoutEffect(() => {
-    const node = sectionRef.current;
-    const updateWidth = () => {
-      setContainerWidth(
-        node?.clientWidth ||
-          estimateRecentVisitsContentWidth(
-            viewportWidth,
-          ),
-      );
-    };
-
-    updateWidth();
-    if (!node || typeof ResizeObserver === "undefined") return;
-
-    // Layout/sidebar changes (e.g. switching top/left layout or dragging the
-    // category width) do not necessarily resize the viewport.
-    const observer = new ResizeObserver(updateWidth);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [items.length, layoutScaleVersion, viewportWidth]);
-
   if (!items.length) return null;
 
   return (
-    <section ref={sectionRef} aria-labelledby="recent-visits-heading" className="mb-8 space-y-3">
+    <section aria-labelledby="recent-visits-heading" className="mb-8 space-y-3">
       <h2 id="recent-visits-heading" className="section-heading">
         <History className="h-4 w-4 text-primary" aria-hidden="true" />
         <span>最近访问网站</span>

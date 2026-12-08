@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 
 import { DataManagePanel } from "@/features/backup/ui/DataManagePanel";
-import { Accordion } from "@/shared/ui/primitives/accordion";
 import { useManualNavState } from "@/features/manual-nav";
 import { storage } from "@/shared/browser/storage";
 import type { ManualNavState } from "@/shared/types/manual-nav";
@@ -63,9 +62,7 @@ function ManualNavImportHarness() {
       <div data-testid="category-names">{state.categories.map((category) => category.name).join(",")}</div>
       <div data-testid="layout-mode">{state.ui?.categoryLayout ?? "top"}</div>
       <div data-testid="active-category">{activeCategoryId}</div>
-      <Accordion type="single" collapsible value="data">
-        <DataManagePanel state={state} onImport={handleImport} />
-      </Accordion>
+      <DataManagePanel state={state} onImport={handleImport} />
     </>
   );
 }

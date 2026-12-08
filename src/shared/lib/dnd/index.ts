@@ -1,5 +1,6 @@
 export * from "./categoryUtils";
 export * from "./dndCollision";
+export * from "./dndDropAnimation";
 export * from "./dndDropResolvers";
 export * from "./dndModifiers";
 export * from "./dndMove";

@@ -52,7 +52,7 @@ export const LinkCardContent = React.memo(function LinkCardContent({
           url={link.url}
           title={link.title}
           icon={link.icon}
-          className="transition-transform duration-200 ease-out group-hover:scale-105"
+          className="transition-transform duration-base ease-out group-hover:scale-105"
         />
         {iconOnly ? null : (
           <div className="min-w-0 flex-1">
@@ -68,7 +68,7 @@ export const LinkCardContent = React.memo(function LinkCardContent({
         <div
           className={cn(
             "absolute right-1 top-1 flex gap-0.5",
-            "opacity-0 transition-opacity duration-150",
+            "opacity-0 transition-opacity duration-fast",
             "group-hover:opacity-100 focus-within:opacity-100",
           )}
           style={{ display: isDragging ? "none" : undefined }}

@@ -6,7 +6,6 @@ export { useManualNavDragSession } from "./model/useManualNavDragSession";
 export { useManualNavState } from "./model/useManualNavState";
 export { useManualNavWorkspaceProps } from "./model/useManualNavWorkspaceProps";
 export { useManualNavPageDialogsState } from "./model/useManualNavPageDialogsState";
-export { CategoryManagePanel } from "./ui/CategoryManagePanel";
 export { ManualNavWorkspace } from "./ui/ManualNavWorkspace";
 export { ManualNavPageDialogs } from "./ui/ManualNavPageDialogs";
 export { AddWebsiteDialog } from "./ui/AddWebsiteDialog";

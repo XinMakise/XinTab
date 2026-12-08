@@ -14,6 +14,14 @@ function buildVisit(id: string): RecentVisitItem {
   };
 }
 
+/**
+ * 区块宽度来自 AppShell 的内容列（`main`），所以必须渲染在 main 里，
+ * 否则 `useRecentVisitsContentWidth` 只能退回按视口估算。
+ */
+function renderSection(ui: React.ReactElement) {
+  return render(<main>{ui}</main>);
+}
+
 afterEach(() => {
   delete (HTMLElement.prototype as Partial<HTMLElement>).clientWidth;
 });
@@ -21,7 +29,7 @@ afterEach(() => {
 describe("RecentVisitsSection", () => {
   it("renders the heading and cards for provided items", async () => {
     const items = [buildVisit("a"), buildVisit("b")];
-    render(<RecentVisitsSection items={items} cardSize={110} />);
+    renderSection(<RecentVisitsSection items={items} cardSize={110} />);
 
     expect(screen.getByText("最近访问网站")).toBeInTheDocument();
     expect(screen.getByText("Site a")).toBeInTheDocument();
@@ -33,7 +41,7 @@ describe("RecentVisitsSection", () => {
 
   it("applies the computed grid template columns based on cardSize", () => {
     const items = [buildVisit("x"), buildVisit("y")];
-    render(<RecentVisitsSection items={items} cardSize={110} />);
+    renderSection(<RecentVisitsSection items={items} cardSize={110} />);
 
     const section = screen.getByText("最近访问网站").closest("section");
     expect(section).toBeTruthy();
@@ -42,7 +50,7 @@ describe("RecentVisitsSection", () => {
   });
 
   it("opens recent-visit cards in the current tab by default", () => {
-    render(<RecentVisitsSection items={[buildVisit("z")]} />);
+    renderSection(<RecentVisitsSection items={[buildVisit("z")]} />);
 
     const link = screen.getByRole("link", { name: /Site z/i });
     expect(link).not.toHaveAttribute("target");
@@ -52,7 +60,7 @@ describe("RecentVisitsSection", () => {
   it("removes a recent-visit card through the close button", () => {
     const onRemoveItem = vi.fn();
 
-    render(<RecentVisitsSection items={[buildVisit("z")]} onRemoveItem={onRemoveItem} />);
+    renderSection(<RecentVisitsSection items={[buildVisit("z")]} onRemoveItem={onRemoveItem} />);
 
     fireEvent.click(screen.getByRole("button", { name: "从首页隐藏 Site z" }));
 
@@ -66,7 +74,7 @@ describe("RecentVisitsSection", () => {
     });
 
     const items = Array.from({ length: 8 }, (_, index) => buildVisit(String(index + 1)));
-    render(<RecentVisitsSection items={items} rows={1} cardSize={80} />);
+    renderSection(<RecentVisitsSection items={items} rows={1} cardSize={80} />);
 
     expect(screen.getByText("Site 1")).toBeInTheDocument();
     expect(screen.getByText("Site 7")).toBeInTheDocument();
@@ -76,13 +84,14 @@ describe("RecentVisitsSection", () => {
     const grid = section?.querySelector("div.grid");
     expect(grid).toHaveStyle("gridTemplateColumns: repeat(auto-fit, minmax(141px, 1fr))");
   });
+
   it("limits visible cards by configured rows", () => {
     Object.defineProperty(HTMLElement.prototype, "clientWidth", {
       configurable: true,
       get: () => 600,
     });
 
-    render(
+    renderSection(
       <RecentVisitsSection
         items={[
           buildVisit("1"),
@@ -102,8 +111,8 @@ describe("RecentVisitsSection", () => {
   });
 
   it("does not render when there are no items", () => {
-    const { container } = render(<RecentVisitsSection items={[]} />);
-    expect(container.firstChild).toBeNull();
+    const { container } = renderSection(<RecentVisitsSection items={[]} />);
+    expect(container.querySelector("section")).toBeNull();
   });
 });
 

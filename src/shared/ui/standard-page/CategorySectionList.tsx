@@ -63,7 +63,7 @@ export function CategorySectionList({
 
             <div
               className={cn(
-                categoryContainerEnabled && "rounded-lg border bg-card p-4 text-card-foreground shadow-sm transition-colors duration-200",
+                categoryContainerEnabled && "rounded-lg border bg-card p-4 text-card-foreground shadow-sm transition-colors duration-base",
               )}
               style={
                 categoryContainerEnabled
@@ -93,7 +93,7 @@ export function CategorySectionList({
                   >
                     {isExpanded ? "收起" : `查看更多 (${category.links.length - maxVisible})`}
                     <ChevronDown
-                      className={`ml-1 h-4 w-4 transition-transform ${isExpanded ? "rotate-180" : ""}`}
+                      className={`ml-1 h-4 w-4 transition-transform duration-base ${isExpanded ? "rotate-180" : ""}`}
                     />
                   </Button>
                 </div>

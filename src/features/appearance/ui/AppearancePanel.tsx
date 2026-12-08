@@ -4,8 +4,6 @@ import { useId, useMemo } from "react";
 
 import { Button } from "@/shared/ui/primitives/button";
 
-import { Card } from "@/shared/ui/primitives/card";
-
 import { Input } from "@/shared/ui/primitives/input";
 
 import { Label } from "@/shared/ui/primitives/label";
@@ -15,17 +13,6 @@ import { Slider } from "@/shared/ui/primitives/slider";
 import { Switch } from "@/shared/ui/primitives/switch";
 
 import {
-
-  AccordionContent,
-
-  AccordionItem,
-
-  AccordionTrigger,
-
-} from "@/shared/ui/primitives/accordion";
-
-import {
-
   Select,
 
   SelectContent,
@@ -359,15 +346,7 @@ export function AppearancePanel() {
 
   return (
 
-    <AccordionItem value="appearance" className="border-none">
-
-      <Card className="p-0">
-
-        <AccordionTrigger className="px-4">外观主题</AccordionTrigger>
-
-        <AccordionContent className="px-4">
-
-          <div className="space-y-4">
+    <div className="space-y-4">
 
             <AppearanceSection
 
@@ -1093,13 +1072,7 @@ export function AppearancePanel() {
 
             </AppearanceSection>
 
-          </div>
-
-        </AccordionContent>
-
-      </Card>
-
-    </AccordionItem>
+    </div>
 
   );
 

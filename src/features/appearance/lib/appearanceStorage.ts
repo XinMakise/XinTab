@@ -25,7 +25,9 @@ export function defaultAppearance(): AppearanceSettings {
     fontScale: 1,
     uiScaleMode: "auto",
     layoutDensity: "standard",
-    font: "crimson_pro",
+    // 无衬线体做默认：这是一个效率型起始页，衬线体与定位不符。
+    // 也与 AppearancePanel 里"DM Sans（默认）"的标注一致（此前两者矛盾）。
+    font: "dm_sans",
     cardOpacity: 0.5,
     categoryButtonOpacity: 1,
     cardMaterial: "transparent",

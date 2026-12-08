@@ -4,7 +4,10 @@ import {
   hasChromeHistory,
   type ChromeHistoryItem,
 } from "@/shared/browser/chrome";
-import { BASE_RECENT_VISITS_CARD_MIN_WIDTH } from "@/shared/lib/appScale";
+import {
+  BASE_RECENT_VISITS_CARD_MIN_WIDTH,
+  getRuntimeRootFontSize,
+} from "@/shared/lib/appScale";
 import { extractSiteName, normalizeComparableHost } from "@/entities/link";
 import type { RecentVisitItem } from "@/shared/types/recent-visit";
 
@@ -18,7 +21,17 @@ export const RECENT_VISITS_ROWS_DEFAULT = 2;
 export const RECENT_VISITS_ROWS_MIN = 1;
 export const RECENT_VISITS_ROWS_MAX = 2;
 export const RECENT_VISITS_CONTENT_MAX_WIDTH = 1152;
-const RECENT_VISITS_CONTENT_HORIZONTAL_PADDING = 32;
+
+// AppShell 内容列的布局约束：`<main className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">`。
+// 这三个值必须与 Tailwind 的 `max-w-6xl`（72rem）和 `px-4/6/8`（1/1.5/2rem）保持一致，
+// 并且断点用的是 Tailwind 默认的 sm=640px / lg=1024px。
+const APP_SHELL_MAX_WIDTH_REM = 72;
+const APP_SHELL_PADDING_BASE_REM = 1;
+const APP_SHELL_PADDING_SM_REM = 1.5;
+const APP_SHELL_PADDING_LG_REM = 2;
+const TAILWIND_SM_BREAKPOINT = 640;
+const TAILWIND_LG_BREAKPOINT = 1024;
+
 const RECENT_VISITS_GRID_GAP = 12;
 const RECENT_VISITS_CARD_MIN_WIDTH_BASE = BASE_RECENT_VISITS_CARD_MIN_WIDTH;
 const HISTORY_SEARCH_MAX_RESULTS = 1000;
@@ -102,18 +115,37 @@ export function getRecentVisitsVisibleCount(
   return getRecentVisitsColumnsPerRow(containerWidth, cardSize, layoutScale) * normalizeRecentVisitsRows(rows);
 }
 
-export function estimateRecentVisitsContentWidth(viewportWidth?: number): number {
-  if (typeof viewportWidth !== "number" || Number.isNaN(viewportWidth)) {
+/**
+ * 按布局视口宽度推算最近访问栅格的可用宽度。
+ *
+ * 仅在没有 DOM 可测量时作为兜底（SSR、测试、首次渲染前）。有 DOM 时请改用
+ * `useRecentVisitsContentWidth`，它直接量 AppShell 的内容列，两者永远一致。
+ *
+ * 公式必须复刻 `<main className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">`：
+ * `max-w-6xl` 约束的是 border-box，padding 还要再减一次；padding 与 max-width
+ * 都是 rem，界面缩放会改根字号，必须跟着换算。
+ *
+ * @param layoutViewportWidth 不含滚动条的布局视口宽度（`window.innerWidth` 含滚动条，会偏大）
+ */
+export function estimateRecentVisitsContentWidth(layoutViewportWidth?: number): number {
+  if (typeof layoutViewportWidth !== "number" || Number.isNaN(layoutViewportWidth)) {
     return RECENT_VISITS_CONTENT_MAX_WIDTH;
   }
 
-  return Math.max(
-    getRecentVisitsMinColumnWidth(),
-    Math.min(
-      RECENT_VISITS_CONTENT_MAX_WIDTH,
-      Math.round(viewportWidth) - RECENT_VISITS_CONTENT_HORIZONTAL_PADDING,
-    ),
+  const rootFontSize = getRuntimeRootFontSize();
+  const paddingRem =
+    layoutViewportWidth >= TAILWIND_LG_BREAKPOINT
+      ? APP_SHELL_PADDING_LG_REM
+      : layoutViewportWidth >= TAILWIND_SM_BREAKPOINT
+        ? APP_SHELL_PADDING_SM_REM
+        : APP_SHELL_PADDING_BASE_REM;
+  const borderBoxWidth = Math.min(
+    layoutViewportWidth,
+    APP_SHELL_MAX_WIDTH_REM * rootFontSize,
   );
+  const contentWidth = borderBoxWidth - paddingRem * 2 * rootFontSize;
+
+  return Math.max(getRecentVisitsMinColumnWidth(), Math.round(contentWidth));
 }
 
 function isSupportedHistoryUrl(url: string): boolean {

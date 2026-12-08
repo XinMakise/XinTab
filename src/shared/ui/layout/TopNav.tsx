@@ -58,7 +58,7 @@ export function TopNav() {
                 asChild
                 variant="ghost"
                 className={cn(
-                  "gap-2 rounded-full transition-colors duration-200",
+                  "gap-2 rounded-full transition-colors duration-base",
                   active && "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:text-primary-foreground",
                 )}
               >

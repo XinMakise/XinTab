@@ -2,6 +2,89 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * 内嵌字体。
+ *
+ * 此前只把 'DM Sans' / 'Crimson Pro' 写进 font-family 栈却没有任何字体文件，
+ * 所有机器都回退到系统字体（默认的 Crimson Pro 实际渲染成 Georgia/Times），
+ * 产品在不同电脑上长得不一样。
+ *
+ * 只内嵌 latin 子集与实际用到的 400/500/600/700 四个字重；中日韩字符不在
+ * unicode-range 内，不会触发下载，直接走下面的系统字体回退。
+ * 全部来自 'self'，符合 manifest 的 `default-src 'self'`。
+ */
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/dm-sans-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/dm-sans-latin-500-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/dm-sans-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/dm-sans-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Crimson Pro';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/crimson-pro-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Crimson Pro';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/crimson-pro-latin-500-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Crimson Pro';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/crimson-pro-latin-600-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Crimson Pro';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/crimson-pro-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 /* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
 All colors MUST be HSL.
 */
@@ -40,11 +123,15 @@ All colors MUST be HSL.
 
     /* Motion tokens: one shared curve set so every transition feels related. */
     --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
     --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
     --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
     --duration-fast: 120ms;
     --duration-base: 200ms;
     --duration-slow: 320ms;
+
+    /* 拖拽落位：比常规过渡略长，让卡片有"放下"的重量感。 */
+    --duration-drop: 260ms;
 
     /* Interactive surface tokens: hover/press feedback shared by every card. */
     --card-lift: -2px;
@@ -79,9 +166,10 @@ All colors MUST be HSL.
 
     --sidebar: 210 40% 98%;
 
-    --font-sans: 'DM Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
+    /* 内嵌字体只覆盖 latin，中日韩字符显式落到系统字体，避免回退到衬线体。 */
+    --font-sans: 'DM Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans', sans-serif;
 
-    --font-serif: 'Crimson Pro', ui-serif, Georgia, Cambria, 'Times New Roman', Times, serif;
+    --font-serif: 'Crimson Pro', ui-serif, Georgia, Cambria, 'Times New Roman', Times, 'Songti SC', 'SimSun', 'Noto Serif CJK SC', serif;
 
     --font-mono: 'SF Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
 
@@ -331,6 +419,55 @@ All colors MUST be HSL.
 
   .animate-rise {
     animation: xintab-rise var(--duration-slow) var(--ease-out) both;
+  }
+
+  /* 卡片入场：新增链接、展开"查看更多"、切换分类时播放。
+     动画只跑一次且不保留终态，结束后内联 transform（拖拽让位）重新接管。 */
+  @keyframes xintab-card-in {
+    from {
+      opacity: 0;
+      transform: scale(0.94);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  .animate-card-in {
+    animation: xintab-card-in var(--duration-base) var(--ease-out) backwards;
+    animation-delay: var(--card-stagger, 0ms);
+  }
+
+  /* 拖拽预览被"拿起"：轻微放大并加深阴影，与原位虚线占位形成呼应。 */
+  @keyframes xintab-drag-lift {
+    from {
+      opacity: 0.7;
+      transform: scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1.03);
+    }
+  }
+
+  .animate-drag-lift {
+    animation: xintab-drag-lift var(--duration-base) var(--ease-out) both;
+  }
+
+  /* 拖拽期间原位卡片退化为虚线占位时，内容淡出而不是瞬间消失。 */
+  .card-placeholder-content {
+    transition: opacity var(--duration-fast) var(--ease-out);
+  }
+
+  /* Radix 浮层（dialog / sheet / dropdown / select / tooltip / toast）统一曲线：
+     进入用 expo-out 迅速到位，退出用 ease-in 干脆收走，避免默认 `ease` 的拖沓感。 */
+  .animate-in {
+    animation-timing-function: var(--ease-out);
+  }
+
+  .animate-out {
+    animation-timing-function: var(--ease-in);
   }
 }
 
