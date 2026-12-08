@@ -43,7 +43,10 @@ function useDropIndicatorIndex(
   }
 
   if (over.id === dndContainerId(categoryId)) {
-    return links.length === 0 ? 0 : null;
+    // over 是分类容器 = 追加到末尾（空分类，或指针越过最后一行卡片）。
+    // 指示器画在最后一张卡片与「添加网站」卡片之间，之前这里对非空分类返回 null，
+    // 导致拖到分类末尾时没有任何落点提示。
+    return links.length;
   }
 
   const overLinkId = parseDndLinkId(over.id);

@@ -138,7 +138,13 @@ export function resolveStandardPageLinkDrop(
     kind: "cross-category",
     fromCategoryId,
     toCategoryId: overContainerId,
-    toIndex: resolveLinkDropIndex(targetCategory.links, overLinkId, 0),
+    // over 是分类容器本身（空分类、或指针落在最后一行卡片下方）时表示追加到末尾，
+    // 之前的兜底值是 0，会把外部拖入的卡片塞到最前面。
+    toIndex: resolveLinkDropIndex(
+      targetCategory.links,
+      overLinkId,
+      targetCategory.links.length,
+    ),
   };
 }
 

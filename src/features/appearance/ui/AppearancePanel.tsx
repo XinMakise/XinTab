@@ -606,7 +606,7 @@ export function AppearancePanel() {
 
               <AppearanceSlider
 
-                label={uiScaleMode === "auto" ? "最小界面大小" : "界面大小"}
+                label="界面大小"
 
                 displayValue={`${Math.round(appearance.fontScale * 100)}%`}
 
@@ -623,6 +623,14 @@ export function AppearancePanel() {
                 onValueCommit={(v) => void persist({ ...appearance, fontScale: v })}
 
               />
+
+              <p className="text-xs text-muted-foreground">
+
+                {uiScaleMode === "auto"
+                  ? "停在 100% 时按系统缩放自动补偿，其余取值按此比例直接生效。"
+                  : "界面整体按此比例缩放。"}
+
+              </p>
 
               <div className="space-y-2">
 

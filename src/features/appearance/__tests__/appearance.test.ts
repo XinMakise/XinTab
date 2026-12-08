@@ -47,6 +47,24 @@ describe("appearance", () => {
     expect(resolveAutoUiScale({ devicePixelRatio: 1.25, viewportWidth: 900 })).toBe(1);
   });
 
+  it("applies interface scales below 100% even in auto mode", () => {
+    const metrics = getAppearanceLayoutMetrics(
+      { ...defaultAppearance(), fontScale: 0.9, uiScaleMode: "auto" },
+      { devicePixelRatio: 1.25, viewportWidth: 1536 },
+    );
+
+    expect(metrics.uiScale).toBe(0.9);
+  });
+
+  it("keeps the automatic compensation while the slider sits at 100%", () => {
+    const metrics = getAppearanceLayoutMetrics(
+      { ...defaultAppearance(), fontScale: 1, uiScaleMode: "auto" },
+      { devicePixelRatio: 1.25, viewportWidth: 1536 },
+    );
+
+    expect(metrics.uiScale).toBe(1.2);
+  });
+
   it("applies layout scale metrics from ui scale and density", () => {
     const metrics = getAppearanceLayoutMetrics(
       {

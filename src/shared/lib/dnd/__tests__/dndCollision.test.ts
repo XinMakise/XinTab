@@ -153,6 +153,40 @@ describe("dndCollision", () => {
     expect(collisions[0]?.id).toBe(dndLinkId("link-2"));
   });
 
+  it("falls back to the category container when the pointer is below the last row of cards", () => {
+    const detect = createCategoryFirstCollisionDetection({
+      recentLinkUsesContainerPointer: true,
+    });
+
+    const collisions = detect(
+      buildStandardArgs({
+        activeId: dndLinkId("recent-1"),
+        activeType: "recent-link",
+        pointerCoordinates: { x: 200, y: 150 },
+        collisionRect: buildRect(200, 150, 100, 64),
+      }),
+    );
+
+    expect(collisions[0]?.id).toBe(dndContainerId("cat-a"));
+  });
+
+  it("keeps the remaining card of the last row as the target above the tail", () => {
+    const detect = createCategoryFirstCollisionDetection({
+      recentLinkUsesContainerPointer: true,
+    });
+
+    const collisions = detect(
+      buildStandardArgs({
+        activeId: dndLinkId("recent-1"),
+        activeType: "recent-link",
+        pointerCoordinates: { x: 100, y: 150 },
+        collisionRect: buildRect(100, 150, 100, 64),
+      }),
+    );
+
+    expect(collisions[0]?.id).toBe(dndLinkId("link-2"));
+  });
+
   it("uses pointer position to choose the next Quick Edit slot while reordering", () => {
     const detect = createQuickEditCollisionDetection();
 
