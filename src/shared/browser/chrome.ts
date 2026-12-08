@@ -70,6 +70,21 @@ export type ChromeLike = {
   };
   runtime?: {
     lastError?: { message?: string };
+    /** 重新加载扩展本身；只在扩展页面里存在。 */
+    reload?: () => void;
+    getURL?: (path: string) => string;
+  };
+  downloads?: {
+    /**
+     * MV3 里省略 callback 会返回 Promise，带上 callback 则返回 undefined。
+     * 两种形态都要兼容，否则在旧版 Chrome 或测试桩里会卡死。
+     */
+    download: (
+      options: { url: string; filename?: string; conflictAction?: "uniquify" | "overwrite" | "prompt" },
+      callback?: (id?: number) => void,
+    ) => void | Promise<number>;
+    /** 在系统文件管理器里定位已下载的文件。 */
+    show?: (id: number) => void;
   };
 };
 
@@ -139,4 +154,16 @@ export function hasChromeStorageLocal(): boolean {
 export function hasChromeHistory(): boolean {
   const c = getChrome();
   return !!c?.history?.search;
+}
+
+/** downloads API 需要在 manifest 里声明 "downloads" 权限才会出现。 */
+export function hasChromeDownloads(): boolean {
+  const c = getChrome();
+  return typeof c?.downloads?.download === "function";
+}
+
+/** `chrome.runtime.reload` 只在扩展页面可用，普通网页里是 undefined。 */
+export function hasChromeRuntimeReload(): boolean {
+  const c = getChrome();
+  return typeof c?.runtime?.reload === "function";
 }

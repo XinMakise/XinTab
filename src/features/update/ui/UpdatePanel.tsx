@@ -1,9 +1,17 @@
-import { CircleAlert, CircleCheck, Download, RefreshCw } from "lucide-react";
+import { CircleAlert, CircleCheck, Download, FolderOpen, RefreshCw, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/shared/ui/primitives/button";
 import { cn } from "@/shared/lib/cn";
 
+import {
+  canDownloadRelease,
+  canReloadExtension,
+  downloadRelease,
+  releaseZipName,
+  reloadExtension,
+  revealDownload,
+} from "../lib/browserUpdateActions";
 import { useUpdateCheck } from "../model/useUpdateCheck";
 
 function formatPublishedAt(value: string | null): string | null {
@@ -39,9 +47,12 @@ function useNow(active: boolean): number {
 /**
  * 「关于与更新」分组。
  *
- * 更新方式是下载压缩包、覆盖到当前扩展目录、在 chrome://extensions 点重新加载。
+ * 更新方式是下载压缩包、覆盖到当前扩展目录、再重载扩展。
  * 只要覆盖到**同一个目录**，扩展 ID 就不变（未打包扩展的 ID 由目录绝对路径算出），
  * chrome.storage 里的配置会原样保留，不需要导出再导入。
+ *
+ * 装了 "downloads" 权限后下载可以直接落盘、重载可以直接调 chrome.runtime.reload，
+ * 用户只剩下「解压并覆盖目录」这一件机器做不了的事。
  */
 export function UpdatePanel({ onOpenBackup }: { onOpenBackup?: () => void }) {
   const {
@@ -58,6 +69,11 @@ export function UpdatePanel({ onOpenBackup }: { onOpenBackup?: () => void }) {
     hasUpdate,
     checkNow,
   } = useUpdateCheck();
+
+  const [downloadState, setDownloadState] = useState<"idle" | "downloading" | "done">("idle");
+  const [downloadId, setDownloadId] = useState<number | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [reloadError, setReloadError] = useState<string | null>(null);
 
   const now = useNow(cooldownUntil !== null && cooldownUntil > Date.now());
   const cooldownLeft = cooldownUntil !== null ? Math.max(0, cooldownUntil - now) : 0;
@@ -78,10 +94,46 @@ export function UpdatePanel({ onOpenBackup }: { onOpenBackup?: () => void }) {
       })
     : null;
 
-  const handleDownload = () => {
+  const canDownloadDirectly = canDownloadRelease();
+  const canReload = canReloadExtension();
+  const zipName = downloadUrl ? releaseZipName(downloadUrl) : null;
+
+  const handleDownload = async () => {
     const target = downloadUrl ?? releaseUrl;
     if (!target) return;
-    window.open(target, "_blank", "noopener,noreferrer");
+
+    // 没有 downloads 权限（或不在扩展里）就退回打开页签，至少不丢功能。
+    if (!downloadUrl || !canDownloadDirectly) {
+      window.open(target, "_blank", "noopener,noreferrer");
+      return;
+    }
+
+    setDownloadState("downloading");
+    setDownloadError(null);
+    try {
+      const id = await downloadRelease(downloadUrl);
+      setDownloadId(id);
+      setDownloadState("done");
+    } catch (cause) {
+      setDownloadState("idle");
+      setDownloadError(cause instanceof Error ? cause.message : "下载失败，请手动打开发布页面。");
+    }
+  };
+
+  const handleReveal = () => {
+    if (downloadId === null) return;
+    revealDownload(downloadId);
+  };
+
+  const handleReload = () => {
+    setReloadError(null);
+    try {
+      reloadExtension();
+    } catch (cause) {
+      setReloadError(
+        cause instanceof Error ? cause.message : "重新加载失败，请到 chrome://extensions 手动点击。",
+      );
+    }
   };
 
   return (
@@ -104,25 +156,68 @@ export function UpdatePanel({ onOpenBackup }: { onOpenBackup?: () => void }) {
               </div>
               <p className="text-xs text-muted-foreground">
                 {downloadUrl
-                  ? "下载后覆盖到当前扩展目录即可，配置会自动保留。"
+                  ? "下载后解压覆盖到当前扩展目录即可，配置会自动保留。"
                   : "该版本没有附带压缩包，请到发布页面下载。"}
               </p>
             </div>
           </div>
 
-          <Button className="w-full" onClick={handleDownload}>
+          <Button
+            className="w-full"
+            onClick={() => void handleDownload()}
+            disabled={downloadState === "downloading"}
+          >
             <Download className="mr-2 h-4 w-4" />
-            {downloadUrl ? "下载更新" : "打开发布页面"}
+            {downloadState === "downloading"
+              ? "正在下载…"
+              : downloadUrl
+                ? "下载更新"
+                : "打开发布页面"}
           </Button>
 
+          {downloadState === "done" ? (
+            <div className="space-y-2 rounded-md border bg-background/60 p-2">
+              <p className="text-xs text-muted-foreground">
+                已保存到下载目录{zipName ? `：${zipName}` : ""}
+              </p>
+              {downloadId !== null ? (
+                <Button variant="ghost" size="sm" className="w-full" onClick={handleReveal}>
+                  <FolderOpen className="mr-2 h-4 w-4" />
+                  在文件夹中显示
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {downloadError ? (
+            <p className="text-xs text-destructive" role="alert">
+              {downloadError}
+            </p>
+          ) : null}
+
           <ol className="list-decimal space-y-1 pl-4 text-xs text-muted-foreground">
-            <li>解压下载的压缩包</li>
+            <li>下载后解压压缩包</li>
             <li>
               覆盖到<strong className="font-medium text-foreground">当前扩展所在的同一个目录</strong>
               ——换目录会让扩展 ID 变化，配置就无法保留了
             </li>
-            <li>打开 chrome://extensions，找到 XinTab 点「重新加载」</li>
+            <li>回到这里点下面的「重新加载扩展」，不用再打开 chrome://extensions</li>
           </ol>
+
+          <Button variant="outline" className="w-full" onClick={handleReload}>
+            <RotateCw className="mr-2 h-4 w-4" />
+            重新加载扩展
+          </Button>
+
+          {reloadError ? (
+            <p className="text-xs text-destructive" role="alert">
+              {reloadError}
+            </p>
+          ) : !canReload ? (
+            <p className="text-xs text-muted-foreground">
+              当前环境不能直接重载，请到 chrome://extensions 点「重新加载」。
+            </p>
+          ) : null}
 
           {onOpenBackup ? (
             <Button variant="outline" className="w-full" onClick={onOpenBackup}>
