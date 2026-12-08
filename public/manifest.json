@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "XinTab",
-  "version": "0.4.1.3",
+  "version": "0.4.1.4",
   "minimum_chrome_version": "102",
   "description": "一个自然简洁的新标签页：手动导航 + 自动书签分类。",
   "permissions": ["bookmarks", "storage", "history", "favicon", "downloads"],
