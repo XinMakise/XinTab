@@ -28,6 +28,12 @@ XinTab 使用以下 Chrome 权限：
 
 - `https://xintab-site-catalog.pages.dev`
 
+为了提示新版本，XinTab 会在打开新标签页时检查 GitHub Releases：
+
+- `https://api.github.com`
+
+该请求只读取公开的发布信息（版本号、下载地址、更新说明），不携带任何个人数据或配置内容；结果缓存在本地，每 24 小时最多请求一次，避免触发 GitHub 的匿名限流。检查失败时静默忽略，不影响新标签页的正常使用。
+
 XinTab 还会从以下来源加载站点图标：
 
 - 新标签页加载时会请求内置搜索引擎（必应、百度、Google、DuckDuckGo）的官方图标（其站点 `/favicon.ico` 等公开路径）。

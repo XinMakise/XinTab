@@ -8,6 +8,15 @@ Format: `[version] - YYYY-MM-DD` / type: `Added` `Changed` `Fixed` `Removed`
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-08
+
+### Added
+- 「关于与更新」设置分组：打开新标签页时静默检查 GitHub Releases（结果缓存 24 小时，避开匿名 API 限流），有新版本时显示版本号、发布日期与下载入口，并给出"覆盖到同一目录 → 重新加载"的更新步骤
+- 构建期注入版本号（`__APP_VERSION__`），更新检查不依赖运行时读 manifest，开发环境与扩展环境判断一致
+
+### Changed
+- CSP 的 `connect-src` 增加 `https://api.github.com`，用于更新检查
+
 ## [0.4.0] - 2026-12-08
 
 ### Added
