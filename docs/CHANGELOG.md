@@ -6,7 +6,7 @@ Format: `[version] - YYYY-MM-DD` / type: `Added` `Changed` `Fixed` `Removed`
 
 ---
 
-## [Unreleased]
+## [0.4.2.1] - 2026-12-15
 
 ### Changed
 - 更新检查改为「只在点击时请求」：打开新标签页、打开设置面板都不再访问 GitHub API，只读本地缓存展示上次结果。未认证接口只有 60 次/小时/IP，而新标签页打开频率极高，此前任何自动检查都会在用户无感知的情况下耗尽配额
