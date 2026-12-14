@@ -17,20 +17,12 @@ import {
 } from "../lib/updateCooldown";
 
 /**
- * 至少间隔 24 小时才重新请求。
- *
- * GitHub 未认证 API 限流是 60 次/小时/IP，而新标签页打开频率极高，
- * 不做节流会直接把配额打满。
- */
-const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
-
-/**
  * 手动「立即检查更新」的最小间隔。
  *
- * 手动检查走的是 `force`，会跳过 24 小时缓存；连点几下就能把未认证配额
- * （60 次/小时/IP）打满，之后一小时全是 403。按钮层面直接冷却，比事后报错好。
+ * 纯手动模式下不存在自动请求，这个冷却只为挡住误双击；
+ * 真正的长退避交给 `updateCooldown`（限流按 GitHub 给的恢复时间）。
  */
-const MANUAL_CHECK_COOLDOWN_MS = 30_000;
+const MANUAL_CHECK_COOLDOWN_MS = 5_000;
 
 /** 被限流但拿不到恢复时间时的兜底冷却。 */
 const RATE_LIMIT_FALLBACK_COOLDOWN_MS = 60_000;
@@ -38,19 +30,10 @@ const RATE_LIMIT_FALLBACK_COOLDOWN_MS = 60_000;
 /**
  * 非限流类失败（断网、超时、响应格式异常）的重试间隔。
  *
- * 这类失败同样要挡一会儿：否则 24 小时缓存过期后，每打开一个标签页都会
- * 再打一次 GitHub，直到成功为止。
+ * 纯手动模式下不需要长时间退避（不会有自动请求把配额烧掉），
+ * 一分钟足够挡住"失败后立刻狂点"。
  */
-const FAILURE_BACKOFF_MS = 5 * 60 * 1000;
-
-/**
- * 两次请求之间的最小间隔（仅约束自动检查）。
- *
- * 一次恢复几十个标签页时，这些页面会几乎同时读到"缓存已过期"，然后一起
- * 发起请求——此时缓存还没写回，模块内的 `inFlight` 又只在一个页面内有效。
- * 这个时间窗让后到的标签页读到"刚刚试过"而跳过。
- */
-const MIN_ATTEMPT_GAP_MS = 2 * 60 * 1000;
+const FAILURE_BACKOFF_MS = 60_000;
 
 /** 构建期由 vite define 注入；`typeof` 兜底避免在未注入的环境里抛 ReferenceError。 */
 export const CURRENT_VERSION =
@@ -124,21 +107,61 @@ function fromCache(cache: UpdateCache, cooldownUntil: number | null = null): Upd
 let inFlight: Promise<void> | null = null;
 
 /**
+ * 只读本地缓存，不发任何网络请求。
+ *
+ * 设置面板打开时调用：让用户看到"上次检查到哪个版本、什么时候查的"，
+ * 而打开新标签页、打开设置面板都不会消耗 GitHub 配额。
+ *
+ * 如果上次检查失败且退避还没结束，会把失败态一起恢复出来——否则界面会
+ * 在旧缓存上错误地宣称"已是最新版本"。
+ */
+export async function loadCachedUpdateState(): Promise<void> {
+  if (inFlight) return;
+
+  try {
+    const [cached, persisted] = await Promise.all([readUpdateCache(), readUpdateCooldown()]);
+    const now = Date.now();
+
+    if (persisted && persisted.cooldownUntil > now) {
+      setState({
+        ...(cached ? fromCache(cached, persisted.cooldownUntil) : state),
+        status: "error",
+        error: persisted.error,
+        errorKind: persisted.kind,
+        cooldownUntil: persisted.cooldownUntil,
+      });
+      return;
+    }
+
+    if (cached && !state.latestVersion) {
+      setState(fromCache(cached, null));
+    }
+  } catch {
+    // 读不到缓存就保持 idle，界面会提示"还没有检查过版本信息"。
+  }
+}
+
+/**
  * 从 GitHub Releases 检查新版本。
  *
- * 放在模块级 store 而不是组件 hook 里：检查要在应用启动时静默跑一次，
- * 而设置面板只是读取结果，两处共用同一份状态才不会出现重复请求。
+ * 放在模块级 store 而不是组件 hook 里：设置面板读取结果、按钮触发请求，
+ * 两处共用同一份状态才不会出现重复请求。
  *
+ * 注意：只有 `force: true`（用户点击按钮）才会真正发起网络请求。
  * 失败一律静默——网络不通不该影响新标签页的正常使用。
  */
 export function checkForUpdate({ force = false }: { force?: boolean } = {}): Promise<void> {
   if (inFlight) return inFlight;
 
+  // 更新检查只在用户主动点击「立即检查更新」时发起请求。
+  // 非手动调用退化为"只读本地缓存"，不产生任何网络请求——这样即使将来
+  // 有人在启动流程里又加回一次调用，也不会悄悄消耗 GitHub 配额。
+  if (!force) return loadCachedUpdateState();
+
   inFlight = (async () => {
     const startedAt = Date.now();
     try {
-      // 退避记录优先于一切，且对自动与手动检查一视同仁：
-      // 恢复时间由 GitHub 给出，硬点只会再换来一个 403。
+      // 退避记录优先于一切：恢复时间由 GitHub 给出，硬点只会再换来一个 403。
       const persisted = await readUpdateCooldown();
       if (persisted && startedAt < persisted.cooldownUntil) {
         setState({
@@ -151,21 +174,7 @@ export function checkForUpdate({ force = false }: { force?: boolean } = {}): Pro
         return;
       }
 
-      if (!force) {
-        const cached = await readUpdateCache();
-        if (cached && startedAt - cached.checkedAt < CHECK_INTERVAL_MS) {
-          setState(fromCache(cached, null));
-          return;
-        }
-
-        // 刚试过就别再打了：批量打开的标签页、缓存过期后的连开都在这里收敛。
-        if (persisted && startedAt - persisted.lastAttemptAt < MIN_ATTEMPT_GAP_MS) {
-          if (cached) setState(fromCache(cached, null));
-          return;
-        }
-      }
-
-      // 先落盘"最近尝试时间"再发请求，后到的标签页才能据此跳过。
+      // 先落盘"最近尝试时间"，便于排查"上一次检查是什么时候"。
       await writeUpdateCooldown({
         cooldownUntil: 0,
         kind: null,
@@ -177,16 +186,15 @@ export function checkForUpdate({ force = false }: { force?: boolean } = {}): Pro
         ...state,
         status: "checking",
         error: null,
-        cooldownUntil: force ? startedAt + MANUAL_CHECK_COOLDOWN_MS : state.cooldownUntil,
+        cooldownUntil: startedAt + MANUAL_CHECK_COOLDOWN_MS,
       });
 
       const release = await fetchLatestRelease();
       const cache = toCache(release);
       await writeUpdateCache(cache);
       await clearUpdateCooldown();
-      // 手动检查成功后也要保留冷却：此前这里传 null，点一次 → 成功 → 按钮立刻
-      // 恢复可点，连点几下就能把未认证配额（60 次/小时/IP）打满。
-      setState(fromCache(cache, force ? Date.now() + MANUAL_CHECK_COOLDOWN_MS : null));
+      // 成功后保留短暂冷却：避免误双击连发请求。
+      setState(fromCache(cache, Date.now() + MANUAL_CHECK_COOLDOWN_MS));
     } catch (error) {
       // 失败时保留上一次成功的结果（latestVersion / checkedAt），只是把状态标成 error：
       // 界面上必须能让用户看出「这次没查成功」，而不是继续宣称已是最新版本。

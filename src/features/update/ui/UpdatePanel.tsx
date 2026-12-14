@@ -12,7 +12,7 @@ import {
   reloadExtension,
   revealDownload,
 } from "../lib/browserUpdateActions";
-import { useUpdateCheck } from "../model/useUpdateCheck";
+import { loadCachedUpdateState, useUpdateCheck } from "../model/useUpdateCheck";
 
 function formatPublishedAt(value: string | null): string | null {
   const date = value ? new Date(value) : null;
@@ -69,6 +69,11 @@ export function UpdatePanel({ onOpenBackup }: { onOpenBackup?: () => void }) {
     hasUpdate,
     checkNow,
   } = useUpdateCheck();
+
+  // 打开面板只读本地缓存，不发请求：为了看一眼版本号就消耗 GitHub 配额不值当。
+  useEffect(() => {
+    void loadCachedUpdateState();
+  }, []);
 
   const [downloadState, setDownloadState] = useState<"idle" | "downloading" | "done">("idle");
   const [downloadId, setDownloadId] = useState<number | null>(null);

@@ -5,6 +5,7 @@ const useUpdateCheckMock = vi.fn();
 
 vi.mock("@/features/update/model/useUpdateCheck", () => ({
   useUpdateCheck: () => useUpdateCheckMock(),
+  loadCachedUpdateState: vi.fn(async () => {}),
 }));
 
 import { UpdatePanel } from "@/features/update/ui/UpdatePanel";

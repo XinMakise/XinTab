@@ -1,4 +1,9 @@
-export { useUpdateCheck, checkForUpdate, CURRENT_VERSION } from "./model/useUpdateCheck";
+export {
+  useUpdateCheck,
+  checkForUpdate,
+  loadCachedUpdateState,
+  CURRENT_VERSION,
+} from "./model/useUpdateCheck";
 export type { UpdateState, UpdateStatus } from "./model/useUpdateCheck";
 export { UpdatePanel } from "./ui/UpdatePanel";
 export {
