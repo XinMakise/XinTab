@@ -8,6 +8,24 @@ Format: `[version] - YYYY-MM-DD` / type: `Added` `Changed` `Fixed` `Removed`
 
 ## [Unreleased]
 
+### Changed
+- CSP 的 `img-src` 增加 `http:`：图标请求可能被对方服务器 302 到 http（常见于资源已删除、落到站点的错误页），只放行 `https:` 时这张图会被 CSP 直接拦下并在控制台报错。图片是低风险资源，放行后图标能正常回退显示
+
+### Removed
+- 清理脚手架残留：删除未被任何代码引用的 `public/placeholder.svg`（构建时仍会被原样打进发布包）与扩展用不到的 `public/robots.txt`、移出未使用的 `@tailwindcss/typography` 依赖、去掉 `.gitignore` 里针对旧脚手架工具目录的忽略项，以及 `tailwind.config.ts` 中并不存在的 `pages/` `components/` `app/` 扫描路径
+
+### Fixed
+- 修复「远程」图标的 http 地址被静默丢弃：现在只拒绝 http(s) 之外的协议
+
+## [0.4.1.4] - 2026-12-08
+
+### Added
+- 支持本地 `file://` 链接：卡片、最近访问、快速编辑与搜索栏都能直接打开本地 HTML 等文件；未开启「允许访问文件网址」时不硬跳，而是提示并提供直达扩展详情页的入口。手动添加与备份导入同样接受本地路径
+
+### Fixed
+- 同一分类内把卡片拖到末尾时，虚线指示框与拖拽预览同帧叠加造成的闪烁
+- 浅色模式背景被压上一层白色渐变、整页发灰
+
 ## [0.4.1] - 2026-12-08
 
 ### Added

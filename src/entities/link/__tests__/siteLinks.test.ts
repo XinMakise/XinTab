@@ -100,5 +100,23 @@ describe("siteLinks", () => {
 
     expect(normalizeSiteLinkIcon({ type: "text", text: "   " })).toBeUndefined();
   });
+
+  it("keeps http(s) remote icons and rejects other schemes", () => {
+    expect(
+      normalizeSiteLinkIcon({ type: "image", url: "https://cdn.example.com/icon.png" }),
+    ).toEqual({ type: "image", url: "https://cdn.example.com/icon.png" });
+
+    // img-src 已放行 http，站点只给 http 图标时不该被丢掉。
+    expect(
+      normalizeSiteLinkIcon({ type: "image", url: "http://cdn.example.com/icon.png" }),
+    ).toEqual({ type: "image", url: "http://cdn.example.com/icon.png" });
+
+    expect(
+      normalizeSiteLinkIcon({ type: "image", url: "ftp://cdn.example.com/icon.png" }),
+    ).toBeUndefined();
+    expect(
+      normalizeSiteLinkIcon({ type: "image", url: "javascript:alert(1)" }),
+    ).toBeUndefined();
+  });
 });
 

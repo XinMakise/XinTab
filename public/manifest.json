@@ -7,7 +7,7 @@
   "permissions": ["bookmarks", "storage", "history", "favicon", "downloads"],
   "host_permissions": ["https://xintab-site-catalog.pages.dev/*"],
   "content_security_policy": {
-    "extension_pages": "default-src 'self'; script-src 'self'; object-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://xintab-site-catalog.pages.dev https://api.github.com"
+    "extension_pages": "default-src 'self'; script-src 'self'; object-src 'self'; img-src 'self' data: https: http:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://xintab-site-catalog.pages.dev https://api.github.com"
   },
   "chrome_url_overrides": {
     "newtab": "index.html"

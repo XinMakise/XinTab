@@ -92,7 +92,10 @@ function normalizeSiteIconImageUrl(url: string): string {
 
   try {
     const parsed = new URL(value);
-    return parsed.protocol === "https:" ? parsed.toString() : "";
+    // 图片的 http 协议已由 manifest 的 img-src 放行：很多站点只提供 http 的
+    // 图标，重定向到 http 的情况也无法由我们控制，这里再卡 https 只会让用户
+    // 填好的图标地址被静默丢弃。
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : "";
   } catch {
     return "";
   }
