@@ -48,10 +48,14 @@ export async function writeUpdateCache(cache: UpdateCache): Promise<void> {
   const area = getChrome()?.storage?.local;
 
   if (area?.set) {
-    await callChromeApi<undefined>(
-      (done) => area.set({ [UPDATE_CACHE_KEY]: cache }, () => done(undefined)),
-      "写入更新检查缓存失败",
-    );
+    try {
+      await callChromeApi<undefined>(
+        (done) => area.set({ [UPDATE_CACHE_KEY]: cache }, () => done(undefined)),
+        "写入更新检查缓存失败",
+      );
+    } catch {
+      // 写不进缓存只意味着下次会重新请求，不能因此把这次成功的检查判成失败。
+    }
     return;
   }
 

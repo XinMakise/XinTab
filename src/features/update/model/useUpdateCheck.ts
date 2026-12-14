@@ -10,6 +10,11 @@ import {
   type UpdateCheckErrorKind,
 } from "../lib/githubReleases";
 import { readUpdateCache, writeUpdateCache, type UpdateCache } from "../lib/updateCache";
+import {
+  clearUpdateCooldown,
+  readUpdateCooldown,
+  writeUpdateCooldown,
+} from "../lib/updateCooldown";
 
 /**
  * 至少间隔 24 小时才重新请求。
@@ -29,6 +34,23 @@ const MANUAL_CHECK_COOLDOWN_MS = 30_000;
 
 /** 被限流但拿不到恢复时间时的兜底冷却。 */
 const RATE_LIMIT_FALLBACK_COOLDOWN_MS = 60_000;
+
+/**
+ * 非限流类失败（断网、超时、响应格式异常）的重试间隔。
+ *
+ * 这类失败同样要挡一会儿：否则 24 小时缓存过期后，每打开一个标签页都会
+ * 再打一次 GitHub，直到成功为止。
+ */
+const FAILURE_BACKOFF_MS = 5 * 60 * 1000;
+
+/**
+ * 两次请求之间的最小间隔（仅约束自动检查）。
+ *
+ * 一次恢复几十个标签页时，这些页面会几乎同时读到"缓存已过期"，然后一起
+ * 发起请求——此时缓存还没写回，模块内的 `inFlight` 又只在一个页面内有效。
+ * 这个时间窗让后到的标签页读到"刚刚试过"而跳过。
+ */
+const MIN_ATTEMPT_GAP_MS = 2 * 60 * 1000;
 
 /** 构建期由 vite define 注入；`typeof` 兜底避免在未注入的环境里抛 ReferenceError。 */
 export const CURRENT_VERSION =
@@ -110,46 +132,86 @@ let inFlight: Promise<void> | null = null;
  * 失败一律静默——网络不通不该影响新标签页的正常使用。
  */
 export function checkForUpdate({ force = false }: { force?: boolean } = {}): Promise<void> {
-  const coolingDown = state.cooldownUntil !== null && Date.now() < state.cooldownUntil;
-  // 冷却期内的手动点击直接忽略：放行只会白烧一次配额，再换来一个 403。
-  if (force && coolingDown) return Promise.resolve();
   if (inFlight) return inFlight;
 
   inFlight = (async () => {
+    const startedAt = Date.now();
     try {
+      // 退避记录优先于一切，且对自动与手动检查一视同仁：
+      // 恢复时间由 GitHub 给出，硬点只会再换来一个 403。
+      const persisted = await readUpdateCooldown();
+      if (persisted && startedAt < persisted.cooldownUntil) {
+        setState({
+          ...state,
+          status: "error",
+          error: persisted.error,
+          errorKind: persisted.kind,
+          cooldownUntil: persisted.cooldownUntil,
+        });
+        return;
+      }
+
       if (!force) {
         const cached = await readUpdateCache();
-        if (cached && Date.now() - cached.checkedAt < CHECK_INTERVAL_MS) {
-          setState(fromCache(cached, state.cooldownUntil));
+        if (cached && startedAt - cached.checkedAt < CHECK_INTERVAL_MS) {
+          setState(fromCache(cached, null));
+          return;
+        }
+
+        // 刚试过就别再打了：批量打开的标签页、缓存过期后的连开都在这里收敛。
+        if (persisted && startedAt - persisted.lastAttemptAt < MIN_ATTEMPT_GAP_MS) {
+          if (cached) setState(fromCache(cached, null));
           return;
         }
       }
+
+      // 先落盘"最近尝试时间"再发请求，后到的标签页才能据此跳过。
+      await writeUpdateCooldown({
+        cooldownUntil: 0,
+        kind: null,
+        error: "",
+        lastAttemptAt: startedAt,
+      });
 
       setState({
         ...state,
         status: "checking",
         error: null,
-        cooldownUntil: force ? Date.now() + MANUAL_CHECK_COOLDOWN_MS : state.cooldownUntil,
+        cooldownUntil: force ? startedAt + MANUAL_CHECK_COOLDOWN_MS : state.cooldownUntil,
       });
 
       const release = await fetchLatestRelease();
       const cache = toCache(release);
       await writeUpdateCache(cache);
-      setState(fromCache(cache));
+      await clearUpdateCooldown();
+      // 手动检查成功后也要保留冷却：此前这里传 null，点一次 → 成功 → 按钮立刻
+      // 恢复可点，连点几下就能把未认证配额（60 次/小时/IP）打满。
+      setState(fromCache(cache, force ? Date.now() + MANUAL_CHECK_COOLDOWN_MS : null));
     } catch (error) {
       // 失败时保留上一次成功的结果（latestVersion / checkedAt），只是把状态标成 error：
       // 界面上必须能让用户看出「这次没查成功」，而不是继续宣称已是最新版本。
       const isRateLimited = error instanceof UpdateCheckError && error.kind === "rate-limited";
       const retryAt = isRateLimited ? (error as UpdateCheckError).retryAt : null;
+      const kind = error instanceof UpdateCheckError ? error.kind : null;
+      const message = error instanceof Error ? error.message : "检查更新失败";
+      const cooldownUntil = isRateLimited
+        ? (retryAt ?? Date.now() + RATE_LIMIT_FALLBACK_COOLDOWN_MS)
+        : Date.now() + FAILURE_BACKOFF_MS;
+
       setState({
         ...state,
         status: "error",
-        error: error instanceof Error ? error.message : "检查更新失败",
-        errorKind: error instanceof UpdateCheckError ? error.kind : null,
-        // 被限流时按 GitHub 给的恢复时间冷却，拿不到就退到一分钟。
-        cooldownUntil: isRateLimited
-          ? (retryAt ?? Date.now() + RATE_LIMIT_FALLBACK_COOLDOWN_MS)
-          : state.cooldownUntil,
+        error: message,
+        errorKind: kind,
+        cooldownUntil,
+      });
+
+      // 失败也要落盘：否则新标签页读不到退避，会立刻再发起一次请求。
+      await writeUpdateCooldown({
+        cooldownUntil,
+        kind,
+        error: message,
+        lastAttemptAt: startedAt,
       });
     } finally {
       inFlight = null;
