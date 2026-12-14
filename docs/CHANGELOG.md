@@ -6,7 +6,7 @@ Format: `[version] - YYYY-MM-DD` / type: `Added` `Changed` `Fixed` `Removed`
 
 ---
 
-## [Unreleased]
+## [0.4.2.0] - 2026-12-14
 
 ### Added
 - 外观设置新增「霞鹜文楷」字体：内嵌 GB2312 子集（6891 字形，约 1.5MB，SIL OFL 1.1 许可），覆盖日常用语与标点，生僻字回退系统字体；仅在用户选中时加载，默认字体不受影响
