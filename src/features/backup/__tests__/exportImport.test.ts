@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { APPEARANCE_STORAGE_KEY } from "@/features/appearance";
+import { SITE_ICON_SETTINGS_KEY } from "@/entities/link";
 import { MANUAL_NAV_STORAGE_KEY } from "@/features/manual-nav/model/manualNavStateShared";
 import { SEARCH_SETTINGS_KEY, SEARCH_SUGGESTIONS_OPACITY_DEFAULT } from "@/features/search";
 
@@ -251,6 +252,31 @@ describe("parseImportFile", () => {
       showSearchBar: true,
     }));
   });
+
+  it("keeps site icon settings in the parsed backup", () => {
+    const raw = JSON.stringify({
+      version: 1,
+      exportedAt: "2026-03-30T00:00:00.000Z",
+      categories: [{ id: "cat-1", name: "常用", links: [] }],
+      siteIconSettings: { useThirdPartyIconServices: true },
+    });
+
+    const { data, preview } = parseImportFile(raw);
+
+    expect(data.siteIconSettings).toEqual({ useThirdPartyIconServices: true });
+    expect(preview.hasSiteIconSettings).toBe(true);
+  });
+
+  it("rejects a non-object site icon settings section", () => {
+    const raw = JSON.stringify({
+      version: 1,
+      exportedAt: "2026-03-30T00:00:00.000Z",
+      categories: [{ id: "cat-1", name: "常用", links: [] }],
+      siteIconSettings: "on",
+    });
+
+    expect(() => parseImportFile(raw)).toThrow("站点图标设置格式错误");
+  });
 });
 
 describe("exportData", () => {
@@ -299,7 +325,8 @@ describe("exportData", () => {
 
     expect(data.appearance).toEqual(appearance);
     expect(data.searchSettings).toEqual(searchSettings);
-    expect(storageGetMock).toHaveBeenCalledTimes(1);
+    expect(data.siteIconSettings).toEqual({ useThirdPartyIconServices: false });
+    expect(storageGetMock).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -386,6 +413,25 @@ describe("executeImport", () => {
       }),
       { persist: false },
     );
+  });
+
+  it("restores site icon settings so the backup covers every user setting", async () => {
+    const currentState = {
+      categories: [{ id: "cat-1", name: "常用", links: [] }],
+      ui: { categoryLayout: "top" as const },
+    };
+    const importData = {
+      version: 1 as const,
+      exportedAt: "2026-03-30T00:00:00.000Z",
+      categories: currentState.categories,
+      siteIconSettings: { useThirdPartyIconServices: true },
+    };
+
+    await executeImport(importData, "overwrite", currentState);
+
+    expect(storageSetMock).toHaveBeenCalledWith(SITE_ICON_SETTINGS_KEY, {
+      useThirdPartyIconServices: true,
+    });
   });
 
   it("merges imported links into existing and same-name categories", async () => {

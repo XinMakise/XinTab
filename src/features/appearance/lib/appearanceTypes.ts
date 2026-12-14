@@ -20,7 +20,7 @@ export type ColorVars = Partial<{
   ring: string;
 }>;
 
-export type FontChoice = "dm_sans" | "crimson_pro" | "system";
+export type FontChoice = "dm_sans" | "crimson_pro" | "lxgw_wenkai" | "system";
 
 export type ThemeMode = "light" | "dark";
 

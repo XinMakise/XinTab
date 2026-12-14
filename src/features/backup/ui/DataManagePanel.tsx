@@ -122,7 +122,7 @@ export function DataManagePanel({
         <div className="space-y-1">
           <div className="text-sm font-medium">备份与迁移</div>
           <p className="text-xs text-muted-foreground">
-            将导航数据及相关设置导出为 JSON 文件，可用于备份或迁移。
+            将分类、链接和全部设置（外观、布局、搜索、最近访问、站点图标、书签页布局）导出为 JSON 文件，可用于完整备份或迁移。
           </p>
         </div>
 
@@ -138,7 +138,7 @@ export function DataManagePanel({
           <Label>导出数据</Label>
           <div className="flex items-center justify-between">
             <Label htmlFor="include-bg" className="text-xs text-muted-foreground cursor-pointer">
-              包含背景图片
+              包含背景图片（文件会明显变大）
             </Label>
             <Switch
               id="include-bg"
@@ -198,6 +198,7 @@ export function DataManagePanel({
                   {importPreview.hasUI ? <div>包含 UI 设置</div> : null}
                   {importPreview.hasSearchSettings ? <div>包含搜索设置</div> : null}
                   {importPreview.hasAppearance ? <div>包含外观设置</div> : null}
+                  {importPreview.hasSiteIconSettings ? <div>包含站点图标设置</div> : null}
                 </div>
               </div>
 

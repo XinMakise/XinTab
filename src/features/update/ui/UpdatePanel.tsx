@@ -99,6 +99,17 @@ export function UpdatePanel({ onOpenBackup }: { onOpenBackup?: () => void }) {
             </Button>
           ) : null}
         </div>
+      ) : status === "error" ? (
+        // 检查失败时不能显示"已是最新"——那是错的，用户需要知道没查成。
+        <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3">
+          <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+          <div className="space-y-0.5">
+            <div className="text-sm font-medium">检查更新失败</div>
+            <p className="text-xs text-muted-foreground" role="alert">
+              {error}
+            </p>
+          </div>
+        </div>
       ) : (
         <div className="flex items-center gap-2 rounded-md border bg-background/60 p-3">
           <CircleCheck className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -113,9 +124,10 @@ export function UpdatePanel({ onOpenBackup }: { onOpenBackup?: () => void }) {
         </div>
       )}
 
-      {error ? (
+      {/* 已有更新信息、但最近一次检查失败时，把失败原因放在更新卡片下面。 */}
+      {hasUpdate && error ? (
         <p className="text-xs text-destructive" role="alert">
-          {error}
+          最近一次检查失败：{error}
         </p>
       ) : null}
 

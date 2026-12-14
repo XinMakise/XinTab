@@ -31,9 +31,13 @@ import {
 } from "@/features/manual-nav/model/manualNavStateShared";
 import { storage } from "@/shared/browser/storage";
 import {
+  applySiteIconSettings,
   getComparableSiteUrl,
+  normalizeSiteIconSettings,
   normalizeSiteLinkIcon,
   normalizeSiteUrl,
+  SITE_ICON_SETTINGS_KEY,
+  type SiteIconSettings,
 } from "@/entities/link";
 import { MAX_ID_LENGTH, MAX_CATEGORY_NAME_LENGTH, MAX_LINK_TITLE_LENGTH, MAX_URL_LENGTH } from "@/shared/lib/limits";
 import type { SiteLink } from "@/shared/types/link";
@@ -239,6 +243,7 @@ export type ExportData = {
   appearance?: AppearanceSettings;
   backgroundImage?: string;
   bookmarksUI?: BookmarksUIState;
+  siteIconSettings?: SiteIconSettings;
 };
 
 /**
@@ -264,6 +269,7 @@ export type ImportPreview = {
   hasUI: boolean;
   hasSearchSettings: boolean;
   hasAppearance: boolean;
+  hasSiteIconSettings: boolean;
 };
 
 /**
@@ -283,6 +289,11 @@ export async function exportData(
     : undefined;
 
   const bookmarksUI = await storage.get<BookmarksUIState>(BOOKMARKS_UI_KEY);
+  // 站点图标设置直接读持久化值：它可能在用户从未打开该面板时仍是非默认值，
+  // 而运行时快照此时还停在默认值上。
+  const siteIconSettings = normalizeSiteIconSettings(
+    await storage.get<Partial<SiteIconSettings>>(SITE_ICON_SETTINGS_KEY),
+  );
 
   return {
     version: EXPORT_VERSION,
@@ -293,6 +304,7 @@ export async function exportData(
     appearance,
     backgroundImage,
     bookmarksUI: bookmarksUI ?? undefined,
+    siteIconSettings,
   };
 }
 
@@ -380,6 +392,15 @@ export function parseImportFile(jsonString: string): { data: ExportData; preview
     data.bookmarksUI = normalizeImportedBookmarksUi(data.bookmarksUI);
   }
 
+  if (data.siteIconSettings !== undefined && !isRecord(data.siteIconSettings)) {
+    throw new Error("站点图标设置格式错误");
+  }
+  if (data.siteIconSettings !== undefined) {
+    data.siteIconSettings = normalizeSiteIconSettings(
+      data.siteIconSettings as Partial<SiteIconSettings>,
+    );
+  }
+
   const exportData = data as unknown as ExportData;
   const linkCount = exportData.categories.reduce((sum, cat) => sum + cat.links.length, 0);
 
@@ -391,6 +412,7 @@ export function parseImportFile(jsonString: string): { data: ExportData; preview
       hasUI: !!exportData.ui,
       hasSearchSettings: !!exportData.searchSettings,
       hasAppearance: !!exportData.appearance,
+      hasSiteIconSettings: !!exportData.siteIconSettings,
     },
   };
 }
@@ -488,9 +510,15 @@ export async function executeImport(
     bookmarksUI: data.bookmarksUI
       ? await storage.get<BookmarksUIState>(BOOKMARKS_UI_KEY)
       : null,
+    siteIconSettings: data.siteIconSettings
+      ? await storage.get<SiteIconSettings>(SITE_ICON_SETTINGS_KEY)
+      : null,
   };
   const nextSearchSettings = data.searchSettings
     ? normalizeSearchSettings(data.searchSettings)
+    : null;
+  const nextSiteIconSettings = data.siteIconSettings
+    ? normalizeSiteIconSettings(data.siteIconSettings)
     : null;
   const currentAppearance = normalizeAppearanceSettings(snapshot.appearance);
   let nextAppearance = data.appearance
@@ -515,6 +543,7 @@ export async function executeImport(
     appearance: false,
     backgroundImage: false,
     bookmarksUI: false,
+    siteIconSettings: false,
   };
 
   try {
@@ -537,6 +566,10 @@ export async function executeImport(
       touched.bookmarksUI = true;
       await storage.set(BOOKMARKS_UI_KEY, data.bookmarksUI);
     }
+    if (nextSiteIconSettings) {
+      touched.siteIconSettings = true;
+      await storage.set(SITE_ICON_SETTINGS_KEY, nextSiteIconSettings);
+    }
   } catch (error) {
     const restoreStorageValue = async (key: string, value: unknown) => {
       if (value === null) await storage.remove(key);
@@ -544,6 +577,9 @@ export async function executeImport(
     };
     const rollbackTasks: Array<() => Promise<void>> = [];
 
+    if (touched.siteIconSettings) {
+      rollbackTasks.push(() => restoreStorageValue(SITE_ICON_SETTINGS_KEY, snapshot.siteIconSettings));
+    }
     if (touched.bookmarksUI) {
       rollbackTasks.push(() => restoreStorageValue(BOOKMARKS_UI_KEY, snapshot.bookmarksUI));
     }
@@ -582,6 +618,10 @@ export async function executeImport(
       nextAppearance,
       data.backgroundImage ? data.backgroundImage : getCurrentBackgroundImageDataUrl(),
     );
+  }
+  if (nextSiteIconSettings) {
+    // 设置已经写进存储，这里同步运行时快照，设置面板与图标解析无需刷新即可生效。
+    applySiteIconSettings(nextSiteIconSettings);
   }
 
   return { state: newState, skippedLinkCount };

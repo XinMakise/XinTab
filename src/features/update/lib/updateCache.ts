@@ -8,14 +8,31 @@ import { callChromeApi, getChrome } from "@/shared/browser/chrome";
  */
 const UPDATE_CACHE_KEY = "xintab:update-check:v1";
 
+/** 距上次成功检查至少 24 小时才重新请求。 */
+export const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+/** 被限流后的退避时长。GitHub 匿名配额按小时窗口恢复，一小时足够。 */
+export const RATE_LIMIT_BACKOFF_MS = 60 * 60 * 1000;
+
 export type UpdateCache = {
   checkedAt: number;
+  /**
+   * 退避截止时间。在此之前不自动重试——限流时如果每次打开新标签页都重试，
+   * 只会让配额一直不恢复。
+   */
+  retryNotBefore?: number;
   latestVersion: string | null;
   releaseUrl: string | null;
   downloadUrl: string | null;
   publishedAt: string | null;
   notes: string | null;
 };
+
+/** 缓存是否仍然新鲜（未过期且不在退避期内）。 */
+export function isUpdateCacheFresh(cache: UpdateCache, now = Date.now()): boolean {
+  if (typeof cache.retryNotBefore === "number" && now < cache.retryNotBefore) return true;
+  return now - cache.checkedAt < CHECK_INTERVAL_MS;
+}
 
 export async function readUpdateCache(): Promise<UpdateCache | null> {
   const area = getChrome()?.storage?.local;

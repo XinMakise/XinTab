@@ -95,7 +95,7 @@ describe("DataManagePanel", () => {
     };
     parseImportFileMock.mockReturnValue({
       data: importData,
-      preview: { categoryCount: 1, linkCount: 0, hasUI: false, hasSearchSettings: false, hasAppearance: false },
+      preview: { categoryCount: 1, linkCount: 0, hasUI: false, hasSearchSettings: false, hasAppearance: false, hasSiteIconSettings: false },
     });
     executeImportMock.mockResolvedValue({
       state: {
@@ -142,7 +142,7 @@ describe("DataManagePanel", () => {
     };
     parseImportFileMock.mockReturnValue({
       data: importData,
-      preview: { categoryCount: 1, linkCount: 0, hasUI: false, hasSearchSettings: false, hasAppearance: false },
+      preview: { categoryCount: 1, linkCount: 0, hasUI: false, hasSearchSettings: false, hasAppearance: false, hasSiteIconSettings: false },
     });
     executeImportMock.mockResolvedValue({
       state: {

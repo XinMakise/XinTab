@@ -64,12 +64,13 @@ AGENTS.local.md
 .codex/
 .cursor/
 .claude/
-.lovable/
 .playwright-mcp/
 .codex-tmp/
-# Local-only doc drafts
-docs/local/
-docs/private/
+.workbuddy/
+# 内部文档只留在本地（docs/private 是独立的私有仓库）；
+# CHANGELOG 随代码入库，保留版本历史的可追溯性。
+docs/*
+!docs/CHANGELOG.md
 
 # Local exports, screenshots, and temporary files
 backups/

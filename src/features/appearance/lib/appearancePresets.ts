@@ -219,7 +219,7 @@ export const appearancePresets: AppearancePreset[] = [
   },
   {
     id: "graphite",
-    name: "深色·石墨",
+    name: "石墨",
     light: {
       background: "220 18% 96%",
       foreground: "220 18% 16%",
@@ -263,7 +263,7 @@ export const appearancePresets: AppearancePreset[] = [
   // Modern high-rated palette families (light/dark pairs)
   {
     id: "nord",
-    name: "Nord",
+    name: "极夜蓝",
     light: {
       background: "220 20% 97%",
       foreground: "220 20% 14%",
@@ -305,7 +305,7 @@ export const appearancePresets: AppearancePreset[] = [
   },
   {
     id: "tokyo_night",
-    name: "Tokyo Night",
+    name: "东京夜色",
     light: {
       background: "215 28% 97%",
       foreground: "226 26% 16%",
@@ -347,7 +347,7 @@ export const appearancePresets: AppearancePreset[] = [
   },
   {
     id: "catppuccin",
-    name: "Catppuccin",
+    name: "猫布奇诺",
     light: {
       background: "24 36% 97%",
       foreground: "240 10% 14%",
@@ -389,7 +389,7 @@ export const appearancePresets: AppearancePreset[] = [
   },
   {
     id: "gruvbox",
-    name: "Gruvbox",
+    name: "复古棕",
     light: {
       background: "44 56% 95%",
       foreground: "24 18% 16%",
@@ -431,7 +431,7 @@ export const appearancePresets: AppearancePreset[] = [
   },
   {
     id: "solarized",
-    name: "Solarized",
+    name: "日光米",
     light: {
       background: "46 52% 94%",
       foreground: "193 35% 18%",
@@ -473,7 +473,7 @@ export const appearancePresets: AppearancePreset[] = [
   },
   {
     id: "dracula",
-    name: "Dracula",
+    name: "德古拉紫",
     light: {
       background: "240 20% 97%",
       foreground: "240 20% 14%",
@@ -515,7 +515,7 @@ export const appearancePresets: AppearancePreset[] = [
   },
   {
     id: "rose_pine",
-    name: "Rose Pine",
+    name: "玫瑰松",
     light: {
       background: "35 45% 96%",
       foreground: "248 16% 18%",

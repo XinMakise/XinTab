@@ -23,7 +23,24 @@ import {
   normalizeAppearanceSettings,
   saveAppearance,
 } from "./appearanceStorage";
-import type { AppearanceSettings, ColorVars } from "./appearanceTypes";
+import type { AppearanceSettings, ColorVars, FontChoice } from "./appearanceTypes";
+
+/**
+ * 字体栈。
+ *
+ * 拉丁字由内嵌字体负责，中文统一回退到系统里的同风格字体：霞鹜文楷是楷体，
+ * 因此中文回退也走楷体系，避免出现"半页手写、半页黑体"的割裂感。
+ */
+const FONT_STACKS: Record<FontChoice, string> = {
+  dm_sans:
+    "'DM Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans', sans-serif",
+  crimson_pro:
+    "'Crimson Pro', ui-serif, Georgia, Cambria, 'Times New Roman', Times, 'Songti SC', 'SimSun', 'Noto Serif CJK SC', serif",
+  lxgw_wenkai:
+    "'LXGW WenKai', 'Kaiti SC', 'STKaiti', KaiTi, 'Songti SC', 'SimSun', 'Noto Serif CJK SC', serif",
+  system:
+    "ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans', sans-serif",
+};
 
 export type {
   AppearancePreset,
@@ -384,11 +401,7 @@ export function applyAppearance(
   setCssVar("--app-searchbar-material-overlay", searchBarMaterialTokens.overlay);
   setCssVar(
     "--app-font-family",
-    settings.font === "system"
-      ? "ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans', sans-serif"
-      : settings.font === "crimson_pro"
-        ? "'Crimson Pro', ui-serif, Georgia, Cambria, 'Times New Roman', Times, 'Songti SC', 'SimSun', 'Noto Serif CJK SC', serif"
-        : "'DM Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans', sans-serif",
+    FONT_STACKS[settings.font] ?? FONT_STACKS.dm_sans,
   );
 
   const dataUrl = opts?.backgroundImageDataUrl ?? null;

@@ -652,6 +652,8 @@ export function AppearancePanel() {
 
                     <SelectItem value="crimson_pro">Crimson Pro（衬线）</SelectItem>
 
+                    <SelectItem value="lxgw_wenkai">霞鹜文楷（楷体）</SelectItem>
+
                     <SelectItem value="system">系统字体</SelectItem>
 
                   </SelectContent>

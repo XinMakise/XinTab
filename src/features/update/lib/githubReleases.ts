@@ -30,9 +30,36 @@ const releaseSchema = z.object({
 export type GithubRelease = z.infer<typeof releaseSchema>;
 
 export class UpdateCheckError extends Error {
-  constructor(message: string) {
+  /**
+   * GitHub 匿名 API 被限流（每 IP 每小时 60 次）。
+   *
+   * 调用方必须据此退避：不退避的话，每次打开新标签页都会重试，
+   * 反而让限流一直不恢复。
+   */
+  readonly rateLimited: boolean;
+
+  constructor(message: string, options?: { rateLimited?: boolean }) {
     super(message);
     this.name = "UpdateCheckError";
+    this.rateLimited = options?.rateLimited ?? false;
+  }
+}
+
+/**
+ * 403/429 既可能是限流，也可能是仓库不可访问。
+ * 优先看 `x-ratelimit-remaining`，再退回响应体里的 message。
+ */
+async function isRateLimitResponse(response: Response): Promise<boolean> {
+  // 有些调用方（测试、代理）传进来的响应没有 headers，按"未限流"处理即可。
+  if (response.headers?.get?.("x-ratelimit-remaining") === "0") return true;
+
+  try {
+    const body: unknown = await response.json();
+    if (typeof body !== "object" || body === null) return false;
+    const message = (body as { message?: unknown }).message;
+    return typeof message === "string" && /rate limit/i.test(message);
+  } catch {
+    return false;
   }
 }
 
@@ -99,6 +126,15 @@ export async function fetchLatestRelease({
     // 仓库还没发过 Release 时 GitHub 返回 404，这不是异常状态，只是没有更新可查。
     if (response.status === 404) {
       throw new UpdateCheckError("仓库还没有发布任何 Release。");
+    }
+    if (response.status === 403 || response.status === 429) {
+      const rateLimited = await isRateLimitResponse(response);
+      throw new UpdateCheckError(
+        rateLimited
+          ? "GitHub 接口访问频率超限，请稍后再试（匿名接口每 IP 每小时 60 次）。"
+          : `GitHub 返回了异常状态（${response.status}）。`,
+        { rateLimited },
+      );
     }
     if (!response.ok) {
       throw new UpdateCheckError(`GitHub 返回了异常状态（${response.status}）。`);

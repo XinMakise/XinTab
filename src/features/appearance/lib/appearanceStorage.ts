@@ -87,7 +87,10 @@ export function normalizeAppearanceSettings(value: unknown): AppearanceSettings 
         : defaults.uiScaleMode,
     layoutDensity: normalizeLayoutDensity(saved.layoutDensity),
     font:
-      saved.font === "dm_sans" || saved.font === "system" || saved.font === "crimson_pro"
+      saved.font === "dm_sans"
+      || saved.font === "system"
+      || saved.font === "crimson_pro"
+      || saved.font === "lxgw_wenkai"
         ? saved.font
         : defaults.font,
     cardOpacity,

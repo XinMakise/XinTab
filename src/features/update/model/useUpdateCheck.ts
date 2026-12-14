@@ -5,17 +5,16 @@ import {
   findReleaseZipUrl,
   isNewerVersion,
   normalizeVersion,
+  UpdateCheckError,
   type GithubRelease,
 } from "../lib/githubReleases";
-import { readUpdateCache, writeUpdateCache, type UpdateCache } from "../lib/updateCache";
-
-/**
- * 至少间隔 24 小时才重新请求。
- *
- * GitHub 未认证 API 限流是 60 次/小时/IP，而新标签页打开频率极高，
- * 不做节流会直接把配额打满。
- */
-const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+import {
+  isUpdateCacheFresh,
+  readUpdateCache,
+  RATE_LIMIT_BACKOFF_MS,
+  writeUpdateCache,
+  type UpdateCache,
+} from "../lib/updateCache";
 
 /** 构建期由 vite define 注入；`typeof` 兜底避免在未注入的环境里抛 ReferenceError。 */
 export const CURRENT_VERSION =
@@ -94,7 +93,7 @@ export function checkForUpdate({ force = false }: { force?: boolean } = {}): Pro
     try {
       if (!force) {
         const cached = await readUpdateCache();
-        if (cached && Date.now() - cached.checkedAt < CHECK_INTERVAL_MS) {
+        if (cached && isUpdateCacheFresh(cached)) {
           setState(fromCache(cached));
           return;
         }
@@ -107,6 +106,21 @@ export function checkForUpdate({ force = false }: { force?: boolean } = {}): Pro
       await writeUpdateCache(cache);
       setState(fromCache(cache));
     } catch (error) {
+      // 限流时写退避标记：否则每次打开新标签页都会重试，反而让配额一直不恢复。
+      // 保留上次成功的结果，避免把"有更新"的信息冲掉。
+      if (error instanceof UpdateCheckError && error.rateLimited) {
+        const now = Date.now();
+        await writeUpdateCache({
+          checkedAt: now,
+          retryNotBefore: now + RATE_LIMIT_BACKOFF_MS,
+          latestVersion: state.latestVersion,
+          releaseUrl: state.releaseUrl,
+          downloadUrl: state.downloadUrl,
+          publishedAt: state.publishedAt,
+          notes: state.notes,
+        }).catch(() => {});
+      }
+
       setState({
         ...state,
         status: "error",
