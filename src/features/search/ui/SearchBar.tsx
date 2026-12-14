@@ -196,7 +196,14 @@ export function SearchBar({ onSettingsChange }: SearchBarProps) {
   if (loading || !settings.showSearchBar) return null;
 
   return (
-    <div ref={rootRef} className="mx-auto mb-8 w-full max-w-2xl animate-rise">
+    // relative + z-[1]：搜索建议面板必须压住下方卡片。
+    // 卡片带 will-change: transform（.interactive-card），每张都是一个
+    // stacking context（z:auto = 0 层）；搜索栏本身也被 animate-rise 的
+    // transform 变成 stacking context。两者 z 相同时按 DOM 顺序绘制，
+    // 卡片在后就盖住了面板里的 z-20 —— z-index 只在同一 stacking context
+    // 内比较，面板再怎么调高也跨不出去。这里给搜索栏一个 > 0 的 z，
+    // 同时保持低于吸顶导航的 z-10，滚动时仍会被顶栏正确遮住。
+    <div ref={rootRef} className="relative z-[1] mx-auto mb-8 w-full max-w-2xl animate-rise">
       <div className="relative">
         <div
           className={cn(
