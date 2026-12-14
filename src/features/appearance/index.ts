@@ -25,6 +25,7 @@ export {
   normalizeUiScaleMode,
   persistAppearance,
   resolveAutoUiScale,
+  resolveBackgroundImageUrl,
   saveAppearance,
   setCurrentAppearance,
   subscribeAppearanceLayoutEnvironment,
@@ -46,3 +47,7 @@ export {
   removeBackgroundImage,
   setBackgroundImageDataUrl,
 } from "./lib/backgroundImageStore";
+export {
+  BACKGROUND_NONE_KEY,
+  BUILTIN_BACKGROUND_URL,
+} from "./lib/defaultBackground";

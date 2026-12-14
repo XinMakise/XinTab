@@ -124,7 +124,15 @@ export function resolveAppearanceUiScale(
   const baseScale = normalizeUiScale(settings.fontScale);
   const mode = normalizeUiScaleMode(settings.uiScaleMode);
 
-  return mode === "auto" ? Math.max(baseScale, resolveAutoUiScale(env)) : baseScale;
+  if (mode !== "auto") return baseScale;
+
+  // 「自动适配」下停在 100% 表示交给系统缩放补偿；一旦用户拖动过滑块，
+  // 就按用户设定生效。
+  // 旧实现是 Math.max(baseScale, 自动补偿)，而自动补偿恒 >= 1，
+  // 于是把界面大小往 100% 以下调（90%~99%）永远没有效果。
+  if (baseScale === UI_SCALE_DEFAULT) return resolveAutoUiScale(env);
+
+  return baseScale;
 }
 
 export function getLayoutDensityScale(value: unknown): number {

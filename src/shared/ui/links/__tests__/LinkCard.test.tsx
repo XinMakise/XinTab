@@ -1,5 +1,5 @@
-import { act, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LinkCardContent } from "@/shared/ui/links/LinkCardContent";
 import {
@@ -67,5 +67,56 @@ describe("LinkCardContent", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
 
     await act(async () => {});
+  });
+});
+
+describe("LinkCardContent local files", () => {
+  afterEach(() => {
+    delete (globalThis as { chrome?: unknown }).chrome;
+  });
+
+  it("shows the decoded local path instead of the raw file url", async () => {
+    render(
+      <LinkCardContent
+        link={{
+          id: "notes",
+          title: "我的笔记",
+          url: "file:///D:/%E5%9B%BE%E5%BA%93/a.html",
+        }}
+      />,
+    );
+
+    expect(screen.getByText("D:/图库/a.html")).toBeInTheDocument();
+
+    await act(async () => {});
+  });
+
+  it("opens local files through the tabs api because anchors are blocked", async () => {
+    const create = vi.fn(
+      (_props: { url: string; active?: boolean }, callback?: (tab: unknown) => void) => {
+        callback?.({});
+      },
+    );
+    (globalThis as { chrome?: unknown }).chrome = {
+      runtime: { id: "test-extension" },
+      tabs: { create },
+      extension: {
+        isAllowedFileSchemeAccess: (callback?: (isAllowed: boolean) => void) => {
+          callback?.(true);
+          return Promise.resolve(true);
+        },
+      },
+    };
+
+    render(
+      <LinkCardContent
+        link={{ id: "notes", title: "我的笔记", url: "file:///D:/a.html" }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("link", { name: /我的笔记/i }));
+
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ url: "file:///D:/a.html" });
   });
 });

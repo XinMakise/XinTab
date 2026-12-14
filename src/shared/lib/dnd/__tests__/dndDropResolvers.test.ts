@@ -7,7 +7,7 @@ import {
   resolveStandardPageDragEndAction,
   resolveStandardPageLinkDrop,
 } from "@/shared/lib/dnd/dndDropResolvers";
-import { dndLinkId, qeBookmarkLinkId, qeManualCategoryId, qeNavLinkId } from "@/shared/lib/dnd/dndUtils";
+import { dndContainerId, dndLinkId, qeBookmarkLinkId, qeManualCategoryId, qeNavLinkId } from "@/shared/lib/dnd/dndUtils";
 import type { Category } from "@/shared/types/category";
 
 function buildCategories(): Category[] {
@@ -67,8 +67,26 @@ describe("dndDropResolvers", () => {
     });
   });
 
-  it("resolves standard-page category-button drag into reorder action", () => {
+  it("appends to the target category tail when the drop lands on the container", () => {
     const categories = buildCategories();
+    const categoryById = new Map(categories.map((category) => [category.id, category]));
+
+    expect(
+      resolveStandardPageLinkDrop(
+        categories,
+        categoryById,
+        "link-2",
+        dndContainerId("cat-b"),
+      ),
+    ).toEqual({
+      kind: "cross-category",
+      fromCategoryId: "cat-a",
+      toCategoryId: "cat-b",
+      toIndex: 1,
+    });
+  });
+
+  it("resolves standard-page category-button drag into reorder action", () => {    const categories = buildCategories();
     const categoryById = new Map(categories.map((category) => [category.id, category]));
 
     expect(

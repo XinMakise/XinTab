@@ -11,11 +11,16 @@ import {
 
 function createResponse(
   body: unknown,
-  { ok = true, status = 200 }: { ok?: boolean; status?: number } = {},
+  {
+    ok = true,
+    status = 200,
+    headers = {},
+  }: { ok?: boolean; status?: number; headers?: Record<string, string> } = {},
 ) {
   return {
     ok,
     status,
+    headers: new Headers(headers),
     json: async () => body,
   } as Response;
 }
@@ -149,5 +154,51 @@ describe("fetchLatestRelease", () => {
     await expect(
       fetchLatestRelease({ fetchImpl: fetchImpl as unknown as typeof fetch }),
     ).rejects.toThrow("403");
+  });
+
+  it("marks a 403 without reset headers as rate limiting with a stable hint", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(createResponse({}, { ok: false, status: 403 }));
+
+    await expect(
+      fetchLatestRelease({ fetchImpl: fetchImpl as unknown as typeof fetch }),
+    ).rejects.toMatchObject({ kind: "rate-limited", retryAt: null });
+  });
+
+  it("uses x-ratelimit-reset to tell the user how long to wait", async () => {
+    const resetAt = Math.floor(Date.now() / 1000) + 600;
+    const fetchImpl = vi.fn().mockResolvedValue(
+      createResponse(
+        { message: "API rate limit exceeded" },
+        {
+          ok: false,
+          status: 403,
+          headers: {
+            "x-ratelimit-remaining": "0",
+            "x-ratelimit-reset": String(resetAt),
+          },
+        },
+      ),
+    );
+
+    const error = await fetchLatestRelease({
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    }).catch((caught: unknown) => caught as UpdateCheckError);
+
+    expect(error).toBeInstanceOf(UpdateCheckError);
+    expect(error.kind).toBe("rate-limited");
+    expect(error.retryAt).toBe(resetAt * 1000);
+    expect(error.message).toMatch(/约 (9|10) 分钟后重试/);
+  });
+
+  it("marks a missing release as no-release instead of a generic failure", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(createResponse({ message: "Not Found" }, { ok: false, status: 404 }));
+
+    await expect(
+      fetchLatestRelease({ fetchImpl: fetchImpl as unknown as typeof fetch }),
+    ).rejects.toMatchObject({ kind: "no-release" });
   });
 });

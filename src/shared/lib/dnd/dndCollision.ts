@@ -217,6 +217,18 @@ function getPointerScopedStandardLinkCollisions(
     return [];
   }
 
+  // 指针越过最后一行卡片中线时，视觉上已经落在最后一张卡片之后。
+  // 旧实现会用「中心距离最近」把 over 落回最后一张卡片，于是从最近访问拖到
+  // 分类末尾（最后一张卡片与「添加网站」卡片之间）只会插到倒数第二位。
+  if (pointerCoordinates) {
+    const lastRowCollisions = resolveLastRowCollisions({
+      scopedLinkContainers,
+      droppableRects,
+      pointerCoordinates,
+    });
+    if (lastRowCollisions) return lastRowCollisions;
+  }
+
   const directLinkCollisions = pointerWithin({
     ...args,
     droppableContainers: scopedLinkContainers,
@@ -253,6 +265,55 @@ function getPointerScopedStandardLinkCollisions(
   });
 
   return fallbackCollisions;
+}
+
+/**
+ * 处理「指针落在最后一行卡片下方」的情况。
+ *
+ * 返回 null 表示指针还在最后一行中线以上，交给常规的逐卡片判定；
+ * 返回空数组表示目标就是分类尾部（追加到末尾），调用方会回退到分类容器；
+ * 返回单元素数组表示最后一行右侧还有卡片，插到那张卡片之前。
+ */
+function resolveLastRowCollisions({
+  scopedLinkContainers,
+  droppableRects,
+  pointerCoordinates,
+}: {
+  scopedLinkContainers: CollisionDescriptor["data"]["droppableContainer"][];
+  droppableRects: Parameters<CollisionDetection>[0]["droppableRects"];
+  pointerCoordinates: { x: number; y: number };
+}): Collision[] | null {
+  const entries = scopedLinkContainers
+    .map((container) => {
+      const rect = droppableRects.get(container.id);
+      return rect
+        ? {
+            container,
+            centerX: rect.left + rect.width / 2,
+            centerY: rect.top + rect.height / 2,
+          }
+        : null;
+    })
+    .filter((entry): entry is NonNullable<typeof entry> => entry != null);
+
+  if (entries.length === 0) return null;
+
+  const lastRowCenterY = entries.reduce(
+    (max, entry) => Math.max(max, entry.centerY),
+    Number.NEGATIVE_INFINITY,
+  );
+
+  if (pointerCoordinates.y <= lastRowCenterY) return null;
+
+  // 同一行的卡片中心 y 相同；留 1px 容差避免布局取整误差。
+  const nextInLastRow = entries
+    .filter((entry) => Math.abs(entry.centerY - lastRowCenterY) < 1)
+    .sort((a, b) => a.centerX - b.centerX)
+    .find((entry) => entry.centerX > pointerCoordinates.x);
+
+  return nextInLastRow
+    ? [buildCollisionDescriptor(nextInLastRow.container.id, nextInLastRow.container, 0)]
+    : [];
 }
 
 function buildCollisionDescriptor(

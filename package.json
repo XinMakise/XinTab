@@ -1,7 +1,7 @@
 {
   "name": "XinTab",
   "private": true,
-  "version": "0.4.1",
+  "version": "0.4.1.4",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
@@ -43,7 +43,6 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.32.0",
-    "@tailwindcss/typography": "^0.5.16",
     "@testing-library/jest-dom": "^6.6.0",
     "@testing-library/react": "^16.0.0",
     "@types/node": "^22.16.5",

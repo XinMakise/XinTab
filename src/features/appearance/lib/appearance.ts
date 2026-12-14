@@ -12,6 +12,11 @@ import {
 } from "./backgroundImageStore";
 import { appearancePresets } from "./appearancePresets";
 import {
+  BACKGROUND_NONE_KEY,
+  BUILTIN_BACKGROUND_URL,
+  isStoredBackgroundKey,
+} from "./defaultBackground";
+import {
   getAppearanceLayoutMetrics,
   normalizeUiScale,
   normalizeUiScaleMode,
@@ -73,8 +78,7 @@ export {
   saveAppearance,
 } from "./appearanceStorage";
 
-let currentAppearance: AppearanceSettings = defaultAppearance();
-let currentBackgroundImageDataUrl: string | null = null;
+let currentAppearance: AppearanceSettings = defaultAppearance();let currentBackgroundImageDataUrl: string | null = null;
 let persistedAppearance: AppearanceSettings = currentAppearance;
 let persistedBackgroundImageDataUrl: string | null = null;
 const listeners = new Set<(next: AppearanceSettings) => void>();
@@ -96,12 +100,34 @@ export function getCurrentBackgroundImageDataUrl(): string | null {
   return currentBackgroundImageDataUrl;
 }
 
-export function markAppearancePersisted(
-  settings: AppearanceSettings,
+export function markAppearancePersisted(  settings: AppearanceSettings,
   backgroundImageDataUrl = currentBackgroundImageDataUrl,
 ): void {
   persistedAppearance = normalizeAppearanceSettings(settings);
   persistedBackgroundImageDataUrl = backgroundImageDataUrl;
+}
+
+/**
+ * 背景图 key → 真正可用的图片地址。
+ *
+ * - `null` / `undefined`：没选过，用内置默认背景
+ * - `"none"`：用户主动移除，确实不要背景
+ * - 其它：IndexedDB 里的用户图片；取不到时退回默认背景，避免整页空白
+ */
+export async function resolveBackgroundImageUrl(
+  key: string | null | undefined,
+): Promise<string | null> {
+  if (key === BACKGROUND_NONE_KEY) return null;
+  if (!isStoredBackgroundKey(key)) return BUILTIN_BACKGROUND_URL;
+
+  try {
+    const stored = await getBackgroundImageDataUrl(key);
+    return stored ?? BUILTIN_BACKGROUND_URL;
+  } catch (error) {
+    // IndexedDB 不可用不该让整页变成无背景，退到内置图。
+    console.warn("Failed to load appearance background image", error);
+    return BUILTIN_BACKGROUND_URL;
+  }
 }
 
 /** 只读取并应用一次外观配置，供入口和设置面板共享。 */
@@ -118,17 +144,7 @@ export function hydrateAppearance(): Promise<AppearanceRuntimeSnapshot> {
   const revisionAtStart = appearanceRevision;
   appearanceHydrationPromise = (async () => {
     const settings = await loadAppearance();
-    const bgKey = settings.backgroundImageKey ?? null;
-    let backgroundImageDataUrl: string | null = null;
-    if (bgKey) {
-      try {
-        backgroundImageDataUrl = await getBackgroundImageDataUrl(bgKey);
-      } catch (error) {
-        // A missing/unavailable IndexedDB should not block the rest of the
-        // appearance settings from hydrating.
-        console.warn("Failed to load appearance background image", error);
-      }
-    }
+    const backgroundImageDataUrl = await resolveBackgroundImageUrl(settings.backgroundImageKey);
     if (revisionAtStart !== appearanceRevision) {
       appearanceHydrated = true;
       return {
@@ -156,13 +172,27 @@ export function subscribeAppearance(fn: (next: AppearanceSettings) => void): () 
   return () => listeners.delete(fn);
 }
 
+/**
+ * 不查存储就能定的背景地址：内置默认图 / 没有背景。
+ * 用户上传的图只能在 IndexedDB 里异步取，这里返回 null 表示「交给异步解析」。
+ */
+function staticBackgroundUrl(key: string | null | undefined): string | null {
+  if (key === BACKGROUND_NONE_KEY) return null;
+  if (!isStoredBackgroundKey(key)) return BUILTIN_BACKGROUND_URL;
+  return null;
+}
+
 function applyCurrentAppearance(
   next: AppearanceSettings,
   backgroundImageDataUrl?: string | null,
 ): void {
-  currentAppearance = normalizeAppearanceSettings(next);
+  const normalized = normalizeAppearanceSettings(next);
+  currentAppearance = normalized;
   if (backgroundImageDataUrl !== undefined) {
-    currentBackgroundImageDataUrl = backgroundImageDataUrl;
+    // 传 null 只代表「没有用户上传的图」，不代表「不要背景」：
+    // 恢复默认外观时传的就是 null，但此时应该画出内置默认背景。
+    currentBackgroundImageDataUrl =
+      backgroundImageDataUrl ?? staticBackgroundUrl(normalized.backgroundImageKey);
   }
   applyAppearance(currentAppearance, { backgroundImageDataUrl: currentBackgroundImageDataUrl });
   listeners.forEach((listener) => listener(currentAppearance));
@@ -405,7 +435,9 @@ export function applyAppearance(
   );
 
   const dataUrl = opts?.backgroundImageDataUrl ?? null;
-  const bgUrl = dataUrl ? `url('${dataUrl.replace(/'/g, "\\'")}')` : "none";
+  const imageLayer = dataUrl ? `url('${dataUrl.replace(/'/g, "\\'")}')` : null;
+  // 背景图按原样铺满，不叠加任何压白/压暗滤镜，避免浅色模式下整页发灰。
+  const bgUrl = imageLayer ?? "none";
 
   // Keep CSS var for existing styling, but also set <body> directly so the
   // background image works even if CSS layering/selector changes.

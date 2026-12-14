@@ -7,14 +7,28 @@ import {
   normalizeVersion,
   UpdateCheckError,
   type GithubRelease,
+  type UpdateCheckErrorKind,
 } from "../lib/githubReleases";
-import {
-  isUpdateCacheFresh,
-  readUpdateCache,
-  RATE_LIMIT_BACKOFF_MS,
-  writeUpdateCache,
-  type UpdateCache,
-} from "../lib/updateCache";
+import { readUpdateCache, writeUpdateCache, type UpdateCache } from "../lib/updateCache";
+
+/**
+ * 至少间隔 24 小时才重新请求。
+ *
+ * GitHub 未认证 API 限流是 60 次/小时/IP，而新标签页打开频率极高，
+ * 不做节流会直接把配额打满。
+ */
+const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * 手动「立即检查更新」的最小间隔。
+ *
+ * 手动检查走的是 `force`，会跳过 24 小时缓存；连点几下就能把未认证配额
+ * （60 次/小时/IP）打满，之后一小时全是 403。按钮层面直接冷却，比事后报错好。
+ */
+const MANUAL_CHECK_COOLDOWN_MS = 30_000;
+
+/** 被限流但拿不到恢复时间时的兜底冷却。 */
+const RATE_LIMIT_FALLBACK_COOLDOWN_MS = 60_000;
 
 /** 构建期由 vite define 注入；`typeof` 兜底避免在未注入的环境里抛 ReferenceError。 */
 export const CURRENT_VERSION =
@@ -29,8 +43,13 @@ export type UpdateState = {
   downloadUrl: string | null;
   publishedAt: string | null;
   notes: string | null;
+  /** 最近一次**成功**拿到数据的时间；检查失败时不会被覆盖。 */
   checkedAt: number | null;
   error: string | null;
+  /** 失败原因分类；界面据此区分「被限流」和「真的没查到」。 */
+  errorKind: UpdateCheckErrorKind | null;
+  /** 早于这个时间点不允许再手动检查（限流恢复时间 / 手动间隔冷却）。 */
+  cooldownUntil: number | null;
 };
 
 const INITIAL_STATE: UpdateState = {
@@ -42,6 +61,8 @@ const INITIAL_STATE: UpdateState = {
   notes: null,
   checkedAt: null,
   error: null,
+  errorKind: null,
+  cooldownUntil: null,
 };
 
 let state: UpdateState = INITIAL_STATE;
@@ -63,7 +84,7 @@ function toCache(release: GithubRelease): UpdateCache {
   };
 }
 
-function fromCache(cache: UpdateCache): UpdateState {
+function fromCache(cache: UpdateCache, cooldownUntil: number | null = null): UpdateState {
   return {
     status: "ready",
     latestVersion: cache.latestVersion,
@@ -73,6 +94,8 @@ function fromCache(cache: UpdateCache): UpdateState {
     notes: cache.notes,
     checkedAt: cache.checkedAt,
     error: null,
+    errorKind: null,
+    cooldownUntil,
   };
 }
 
@@ -87,44 +110,46 @@ let inFlight: Promise<void> | null = null;
  * 失败一律静默——网络不通不该影响新标签页的正常使用。
  */
 export function checkForUpdate({ force = false }: { force?: boolean } = {}): Promise<void> {
+  const coolingDown = state.cooldownUntil !== null && Date.now() < state.cooldownUntil;
+  // 冷却期内的手动点击直接忽略：放行只会白烧一次配额，再换来一个 403。
+  if (force && coolingDown) return Promise.resolve();
   if (inFlight) return inFlight;
 
   inFlight = (async () => {
     try {
       if (!force) {
         const cached = await readUpdateCache();
-        if (cached && isUpdateCacheFresh(cached)) {
-          setState(fromCache(cached));
+        if (cached && Date.now() - cached.checkedAt < CHECK_INTERVAL_MS) {
+          setState(fromCache(cached, state.cooldownUntil));
           return;
         }
       }
 
-      setState({ ...state, status: "checking", error: null });
+      setState({
+        ...state,
+        status: "checking",
+        error: null,
+        cooldownUntil: force ? Date.now() + MANUAL_CHECK_COOLDOWN_MS : state.cooldownUntil,
+      });
 
       const release = await fetchLatestRelease();
       const cache = toCache(release);
       await writeUpdateCache(cache);
       setState(fromCache(cache));
     } catch (error) {
-      // 限流时写退避标记：否则每次打开新标签页都会重试，反而让配额一直不恢复。
-      // 保留上次成功的结果，避免把"有更新"的信息冲掉。
-      if (error instanceof UpdateCheckError && error.rateLimited) {
-        const now = Date.now();
-        await writeUpdateCache({
-          checkedAt: now,
-          retryNotBefore: now + RATE_LIMIT_BACKOFF_MS,
-          latestVersion: state.latestVersion,
-          releaseUrl: state.releaseUrl,
-          downloadUrl: state.downloadUrl,
-          publishedAt: state.publishedAt,
-          notes: state.notes,
-        }).catch(() => {});
-      }
-
+      // 失败时保留上一次成功的结果（latestVersion / checkedAt），只是把状态标成 error：
+      // 界面上必须能让用户看出「这次没查成功」，而不是继续宣称已是最新版本。
+      const isRateLimited = error instanceof UpdateCheckError && error.kind === "rate-limited";
+      const retryAt = isRateLimited ? (error as UpdateCheckError).retryAt : null;
       setState({
         ...state,
         status: "error",
         error: error instanceof Error ? error.message : "检查更新失败",
+        errorKind: error instanceof UpdateCheckError ? error.kind : null,
+        // 被限流时按 GitHub 给的恢复时间冷却，拿不到就退到一分钟。
+        cooldownUntil: isRateLimited
+          ? (retryAt ?? Date.now() + RATE_LIMIT_FALLBACK_COOLDOWN_MS)
+          : state.cooldownUntil,
       });
     } finally {
       inFlight = null;

@@ -23,6 +23,7 @@ import {
 } from "@/shared/ui/primitives/select";
 import { getSuggestedSiteTitle, normalizeSiteLinkIcon, normalizeSiteUrl } from "@/entities/link";
 import { MAX_LINK_TITLE_LENGTH, MAX_URL_LENGTH } from "@/shared/lib/limits";
+import { isLocalFileUrl } from "@/shared/lib/linkTarget";
 import { SiteCandidatePicker } from "@/features/site-candidates";
 import { shouldUseCompactAddWebsiteCard } from "@/features/manual-nav/lib/addWebsiteLayout";
 import type { Category } from "@/shared/types/category";
@@ -252,10 +253,15 @@ export function AddWebsiteDialog({
                 <Input
                   id="url"
                   maxLength={MAX_URL_LENGTH}
-                  placeholder="https://example.com 或 example.com"
+                  placeholder="https://example.com、example.com 或 D:\docs\a.html"
                   value={rawUrl}
                   onChange={(e) => handleUrlChange(e.target.value)}
                 />
+                {isLocalFileUrl(normalizedUrl) ? (
+                  <p className="text-xs text-muted-foreground">
+                    本地文件可以直接填路径。首次打开需在扩展详情页开启「允许访问文件网址」。
+                  </p>
+                ) : null}
               </div>
 
               <div className="space-y-2">

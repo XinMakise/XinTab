@@ -23,6 +23,7 @@ import { useSearchSettings } from "@/features/search/model/useSearchSettings";
 import { useSearchSuggestions } from "@/features/search/model/useSearchSuggestions";
 import { isImeComposing } from "@/shared/lib/keyboard";
 import { cn } from "@/shared/lib/cn";
+import { openLink } from "@/shared/lib/openLink";
 import type { SearchEngine, SearchSettings, SearchSuggestionItem } from "@/shared/types/search";
 
 import { AddSearchEngineDialog } from "./AddSearchEngineDialog";
@@ -126,7 +127,8 @@ export function SearchBar({ onSettingsChange }: SearchBarProps) {
   }, [query, activeEngine]);
 
   const handleOpenSuggestion = useCallback((item: SearchSuggestionItem) => {
-    window.open(item.url, "_blank", "noopener,noreferrer");
+    // 建议里可能混着本地书签（file://），统一走链接打开器，避免点了没反应。
+    openLink(item.url);
     setInputFocused(false);
     setActiveSuggestionIndex(-1);
   }, []);

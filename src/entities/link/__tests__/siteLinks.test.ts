@@ -4,6 +4,7 @@ import {
   getComparableSiteUrl,
   getSiteIconTextLayout,
   getSuggestedSiteIconText,
+  getSuggestedSiteTitle,
   isCustomSiteTitle,
   isSameSiteUrl,
   normalizeSiteLinkIcon,
@@ -24,6 +25,25 @@ describe("siteLinks", () => {
     expect(normalizeSiteUrl("javascript:alert(1)")).toBe("");
     expect(normalizeSiteUrl("ftp://example.com")).toBe("");
     expect(normalizeSiteUrl("not a valid url")).toBe("");
+  });
+
+  it("keeps local file bookmarks instead of rejecting them", () => {
+    expect(normalizeSiteUrl("file:///C:/Users/Xin/notes.html")).toBe(
+      "file:///C:/Users/Xin/notes.html",
+    );
+    expect(normalizeSiteUrl("D:\\图库\\动漫图\\index.html")).toBe(
+      "file:///D:/%E5%9B%BE%E5%BA%93/%E5%8A%A8%E6%BC%AB%E5%9B%BE/index.html",
+    );
+  });
+
+  it("compares local file urls by path", () => {
+    expect(isSameSiteUrl("file:///C:/a.html", "file:///C:/A.html")).toBe(true);
+    expect(isSameSiteUrl("file:///C:/a.html", "file:///C:/b.html")).toBe(false);
+    expect(getComparableSiteUrl("file:///C:/a.html")).toBe("file:///c:/a.html");
+  });
+
+  it("uses the file name as the title for local pages", () => {
+    expect(getSuggestedSiteTitle("file:///D:/docs/my-page.html")).toBe("my-page");
   });
 
   it("builds comparable keys without scheme, www, or trailing slashes", () => {
@@ -79,6 +99,24 @@ describe("siteLinks", () => {
     });
 
     expect(normalizeSiteLinkIcon({ type: "text", text: "   " })).toBeUndefined();
+  });
+
+  it("keeps http(s) remote icons and rejects other schemes", () => {
+    expect(
+      normalizeSiteLinkIcon({ type: "image", url: "https://cdn.example.com/icon.png" }),
+    ).toEqual({ type: "image", url: "https://cdn.example.com/icon.png" });
+
+    // img-src 已放行 http，站点只给 http 图标时不该被丢掉。
+    expect(
+      normalizeSiteLinkIcon({ type: "image", url: "http://cdn.example.com/icon.png" }),
+    ).toEqual({ type: "image", url: "http://cdn.example.com/icon.png" });
+
+    expect(
+      normalizeSiteLinkIcon({ type: "image", url: "ftp://cdn.example.com/icon.png" }),
+    ).toBeUndefined();
+    expect(
+      normalizeSiteLinkIcon({ type: "image", url: "javascript:alert(1)" }),
+    ).toBeUndefined();
   });
 });
 

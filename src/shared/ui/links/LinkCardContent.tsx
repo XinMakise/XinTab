@@ -5,6 +5,8 @@ import { Button } from "@/shared/ui/primitives/button";
 import { SiteIcon } from "@/shared/ui/links/SiteIcon";
 import type { SiteLink } from "@/shared/types/link";
 import { cn } from "@/shared/lib/cn";
+import { getLinkDisplayUrl } from "@/shared/lib/linkTarget";
+import { handleLinkClick } from "@/shared/lib/openLink";
 
 /**
  * 链接卡片的内部内容：图标 + 标题 + 域名，以及 hover 时浮现的编辑/删除按钮。
@@ -45,7 +47,10 @@ export const LinkCardContent = React.memo(function LinkCardContent({
           if (isDragging) {
             e.preventDefault();
             e.stopPropagation();
+            return;
           }
+          // file:// 与 chrome:// 不能用锚点导航（Chrome 会静默拦截），改由扩展 API 打开。
+          handleLinkClick(e, link.url);
         }}
       >
         <SiteIcon
@@ -58,7 +63,7 @@ export const LinkCardContent = React.memo(function LinkCardContent({
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-medium leading-5">{link.title}</div>
             <div className="mt-0.5 truncate text-xs leading-4 text-muted-foreground">
-              {link.url.replace(/^https?:\/\/(www\.)?/, "")}
+              {getLinkDisplayUrl(link.url)}
             </div>
           </div>
         )}

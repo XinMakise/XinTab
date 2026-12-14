@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 
 import type { SiteIconPresetName, SiteLinkIcon } from "@/shared/types/link";
+import { toLocalFileUrl } from "@/shared/lib/linkTarget";
 
 import { extractSiteName } from "./siteName";
 
@@ -91,7 +92,10 @@ function normalizeSiteIconImageUrl(url: string): string {
 
   try {
     const parsed = new URL(value);
-    return parsed.protocol === "https:" ? parsed.toString() : "";
+    // 图片的 http 协议已由 manifest 的 img-src 放行：很多站点只提供 http 的
+    // 图标，重定向到 http 的情况也无法由我们控制，这里再卡 https 只会让用户
+    // 填好的图标地址被静默丢弃。
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : "";
   } catch {
     return "";
   }
@@ -110,6 +114,11 @@ const EXPLICIT_URL_SCHEME_PATTERN = /^[a-z][a-z0-9+.-]*:\/\//i;
 export function normalizeSiteUrl(raw: string): string {
   const value = raw.trim();
   if (!value) return "";
+
+  // 本地 HTML 等文件：`file:///D:/a.html` 与 `D:\a.html` 都收敛成合法 file URL。
+  // 之前这里只放行 http(s)，导致收藏的本地页面既存不进来、也从备份里被丢弃。
+  const localFileUrl = toLocalFileUrl(value);
+  if (localFileUrl) return localFileUrl;
 
   // Only treat `scheme://` as an explicit protocol; `localhost:3000` and
   // `example.com:8080` are host:port inputs that still need an https prefix.
@@ -137,6 +146,14 @@ export function getComparableSiteUrl(raw: string): string {
 
   try {
     const parsed = new URL(normalized);
+
+    // 本地文件没有主机名，强制改成 https 会拼出 `https:/C:/...` 这种无意义键；
+    // 直接按路径比较，Windows 路径大小写不敏感，统一小写并去掉末尾斜杠。
+    if (parsed.protocol === "file:") {
+      const path = decodeURIComponent(parsed.pathname).replace(/\/+$/, "");
+      return `file://${parsed.host}${path}`.toLowerCase();
+    }
+
     parsed.protocol = "https:";
     parsed.hostname = parsed.hostname.replace(/^www\./, "").toLowerCase();
 
