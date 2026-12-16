@@ -6,7 +6,7 @@ Format: `[version] - YYYY-MM-DD` / type: `Added` `Changed` `Fixed` `Removed`
 
 ---
 
-## [Unreleased]
+## [0.4.2.4] - 2026-12-16
 
 ### Fixed
 - 分类页签按钮与分类栏下方的「+ 添加分类」「快速编辑」「设置」按钮此前不响应「卡片材质」设置：现统一应用 `.app-card-material`（卡片材质模糊 / 亚克力叠加层与背景滤镜），操作按钮也共用「分类标签透明度」变量
