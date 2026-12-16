@@ -6,7 +6,7 @@ Format: `[version] - YYYY-MM-DD` / type: `Added` `Changed` `Fixed` `Removed`
 
 ---
 
-## [Unreleased]
+## [0.4.2.2] - 2026-12-16
 
 ### Changed
 - 顶栏「主页 / 收藏」、分类页签与「最近访问网站」标题文字统一加粗（700）
