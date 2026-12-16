@@ -107,7 +107,7 @@ export function TopNav() {
         <nav
           ref={navRef}
           aria-label="主导航"
-          className="flex items-center gap-1 rounded-full border bg-topnav p-1 shadow-sm"
+          className="flex items-center gap-1 rounded-lg border bg-topnav p-1 shadow-sm"
         >
           {items.map((it) => {
             const active = location.pathname === it.to;
@@ -118,7 +118,7 @@ export function TopNav() {
                 asChild
                 variant="ghost"
                 className={cn(
-                  "gap-2 rounded-full font-bold transition-colors duration-base",
+                  "gap-2 rounded-sm font-bold transition-colors duration-base",
                   active && "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:text-primary-foreground",
                 )}
               >
@@ -131,11 +131,11 @@ export function TopNav() {
           })}
         </nav>
 
-        <div className="absolute right-4 top-1/2 flex -translate-y-1/2 items-center rounded-full border bg-topnav p-1 shadow-sm sm:right-6 lg:right-8">
+        <div className="absolute right-4 top-1/2 flex -translate-y-1/2 items-center rounded-lg border bg-topnav p-1 shadow-sm sm:right-6 lg:right-8">
           <Button
             variant="ghost"
             size="icon"
-            className="rounded-full"
+            className="rounded-sm"
             aria-label={mode === "dark" ? "切换到日间模式" : "切换到夜间模式"}
             onClick={toggleMode}
           >

@@ -95,7 +95,7 @@ export function SearchSuggestionsPanel({
     <div
       role="listbox"
       aria-label="搜索建议"
-      className="absolute left-0 right-0 top-full z-20 mt-2 overflow-hidden rounded-xl border bg-popover shadow-lg"
+      className="absolute left-0 right-0 top-full z-20 mt-2 overflow-hidden rounded-lg border bg-popover shadow-lg"
       style={{
         backgroundColor: `hsl(var(--popover) / ${opacity / 100})`,
         backgroundImage: materialTokens.overlay,

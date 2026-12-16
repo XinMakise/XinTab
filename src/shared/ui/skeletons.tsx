@@ -83,7 +83,7 @@ export function PageSkeleton() {
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
       <div className="mx-auto mb-8 w-full max-w-2xl">
-        <Skeleton className="h-[58px] w-full rounded-xl" />
+        <Skeleton className="h-[58px] w-full rounded-lg" />
       </div>
       <div className="space-y-6">
         <CategorySectionSkeleton cardCount={10} />
