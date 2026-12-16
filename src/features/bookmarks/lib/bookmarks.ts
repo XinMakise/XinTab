@@ -69,7 +69,14 @@ export async function getBookmarkOverview(options?: {
   // Usually: Bookmarks Bar / Other Bookmarks / Mobile Bookmarks
   const topFolders = root.children.filter((n) => n.children);
   const includeEmpty = options?.includeEmpty ?? false;
-  const categories = topFolders.flatMap((f) => walkFolder(f, f.title, includeEmpty));
+  // 顶层系统文件夹（书签栏 / 其他书签 / 移动设备书签）Chrome 始终会返回，
+  // 哪怕它们完全是空的、在浏览器书签界面里也不显示。includeEmpty 的用意是
+  // 让用户新建的空文件夹在刷新后不消失，不能把系统根也一并带出来，否则
+  // 新用户一打开收藏页就会看到「书签栏」「其他书签」两个空分类。
+  // 只跳过完全为空的顶层：一旦里面有书签或用户建的文件夹，它就是一个真实分类。
+  const categories = topFolders.flatMap((f) =>
+    (f.children?.length ?? 0) === 0 ? [] : walkFolder(f, f.title, includeEmpty),
+  );
 
   // Keep stable order: by name then by link count desc
   const ordered = categories.sort((a, b) => {

@@ -63,7 +63,7 @@ export function useBookmarksContentModel({
     maxVisibleRows,
     panelState,
     panelActions,
-    emptyHint: "请选择一个分类",
+    emptyHint: categories.length === 0 ? "还没有书签分类，点击「+」新建一个" : "请选择一个分类",
     enableCustomIcon: false,
     onRemoveLink: onRemoveBookmark,
     onEditLink: (categoryId, link) => onEditLink({ categoryId, link }),

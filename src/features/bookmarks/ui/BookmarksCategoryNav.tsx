@@ -55,8 +55,8 @@ export function BookmarksCategoryNav({
   onSubmitNewCategory,
   onOpenSettings,
 }: BookmarksCategoryNavProps) {
-  if (categories.length === 0) return null;
-
+  // 没有分类时也要渲染：否则全新用户（Chrome 里还没有任何书签）连「+ 添加分类」
+  // 的入口都没有，只能跑去书签管理器建文件夹。
   const strategy =
     layout === "left"
       ? verticalListSortingStrategy

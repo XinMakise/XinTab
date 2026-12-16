@@ -32,7 +32,6 @@ export function BookmarksWorkspace({
   error,
   loading,
   layout,
-  categories,
   categoryBarRef,
   categoryNavRef,
   categoryNavProps,
@@ -52,7 +51,8 @@ export function BookmarksWorkspace({
           mode={layout}
           containerRef={categoryBarRef}
           navRef={categoryNavRef}
-          hasNav={categories.length > 0}
+          // 没有分类时导航区也要保留：那里是唯一的「+ 添加分类」入口。
+          hasNav
           nav={<BookmarksCategoryNav {...categoryNavProps} onOpenSettings={onOpenSettings} />}
           containerClassName="min-h-[calc(100vh-12rem)]"
           allWrapperClassName="min-h-[calc(100vh-12rem)]"
