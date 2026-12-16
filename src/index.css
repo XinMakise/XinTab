@@ -418,7 +418,7 @@ All colors MUST be HSL.
 
   /* Section heading rhythm shared by recent visits and category sections. */
   .section-heading {
-    @apply flex items-center gap-2 text-sm font-semibold tracking-tight text-foreground/90;
+    @apply flex items-center gap-2 text-sm font-bold tracking-tight text-foreground/90;
   }
 
   /* Entrance for the page hero (search bar). Not applied to draggable cards:
