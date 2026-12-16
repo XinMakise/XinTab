@@ -6,6 +6,12 @@ Format: `[version] - YYYY-MM-DD` / type: `Added` `Changed` `Fixed` `Removed`
 
 ---
 
+## [Unreleased]
+
+### Changed
+- 移除主题切换按钮的胶囊外层容器，恢复为独立的圆形图标按钮
+- 分类页签按钮改用 `rounded-lg`，随外观「圆角程度」设置变化
+
 ## [0.4.2.2] - 2026-12-16
 
 ### Changed

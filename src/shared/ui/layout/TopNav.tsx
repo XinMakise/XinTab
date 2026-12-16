@@ -131,17 +131,15 @@ export function TopNav() {
           })}
         </nav>
 
-        <div className="absolute right-4 top-1/2 flex -translate-y-1/2 items-center rounded-lg border bg-topnav p-1 shadow-sm sm:right-6 lg:right-8">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="rounded-sm"
-            aria-label={mode === "dark" ? "切换到日间模式" : "切换到夜间模式"}
-            onClick={toggleMode}
-          >
-            {mode === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          </Button>
-        </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="absolute right-4 top-1/2 -translate-y-1/2 rounded-full sm:right-6 lg:right-8"
+          aria-label={mode === "dark" ? "切换到日间模式" : "切换到夜间模式"}
+          onClick={toggleMode}
+        >
+          {mode === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+        </Button>
       </div>
     </header>
   );
