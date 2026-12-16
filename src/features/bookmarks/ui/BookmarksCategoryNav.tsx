@@ -18,6 +18,7 @@ import {
 } from "@/shared/ui/primitives/dialog";
 import { Input } from "@/shared/ui/primitives/input";
 import { Label } from "@/shared/ui/primitives/label";
+import { cn } from "@/shared/lib/cn";
 import { isImeComposing } from "@/shared/lib/keyboard";
 import { MAX_CATEGORY_NAME_LENGTH } from "@/shared/lib/limits";
 import type { Category } from "@/shared/types/category";
@@ -104,7 +105,7 @@ export function BookmarksCategoryNav({
               <Button
                 variant="secondary"
                 size="default"
-                className={layout === "left" ? "w-full justify-center" : undefined}
+                className={cn("app-card-material app-category-action", layout === "left" && "w-full justify-center")}
                 aria-label="添加分类"
               >
                 <Plus className="h-4 w-4" />
@@ -147,7 +148,10 @@ export function BookmarksCategoryNav({
               type="button"
               variant="secondary"
               size="default"
-              className={layout === "left" ? "w-full justify-center xl:hidden" : "xl:hidden"}
+              className={cn(
+                "app-card-material app-category-action",
+                layout === "left" ? "w-full justify-center xl:hidden" : "xl:hidden",
+              )}
               aria-label="设置"
               onClick={onOpenSettings}
             >

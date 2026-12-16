@@ -18,6 +18,7 @@ import {
   DialogTrigger,
 } from "@/shared/ui/primitives/dialog";
 import { Input } from "@/shared/ui/primitives/input";
+import { cn } from "@/shared/lib/cn";
 import { isImeComposing } from "@/shared/lib/keyboard";
 import { MAX_CATEGORY_NAME_LENGTH } from "@/shared/lib/limits";
 import { Label } from "@/shared/ui/primitives/label";
@@ -105,7 +106,7 @@ export function ManualNavCategoryBar({
                   <Button
                     variant="secondary"
                     size="default"
-                    className={layout === "left" ? "w-full justify-center" : undefined}
+                    className={cn("app-card-material app-category-action", layout === "left" && "w-full justify-center")}
                     aria-label="添加分类"
                   >
                     <Plus className="h-4 w-4" />
@@ -148,7 +149,7 @@ export function ManualNavCategoryBar({
                   type="button"
                   variant="secondary"
                   size="default"
-                  className={layout === "left" ? "w-full justify-center" : undefined}
+                  className={cn("app-card-material app-category-action", layout === "left" && "w-full justify-center")}
                   aria-label="快速编辑"
                   title="快速编辑：双栏拖拽整理分类与链接"
                   onClick={onOpenQuickEdit}
@@ -162,7 +163,10 @@ export function ManualNavCategoryBar({
                   type="button"
                   variant="secondary"
                   size="default"
-                  className={layout === "left" ? "w-full justify-center xl:hidden" : "xl:hidden"}
+                  className={cn(
+                    "app-card-material app-category-action",
+                    layout === "left" ? "w-full justify-center xl:hidden" : "xl:hidden",
+                  )}
                   aria-label="设置"
                   onClick={onOpenSettings}
                 >

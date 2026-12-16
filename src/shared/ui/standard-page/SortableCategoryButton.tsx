@@ -103,7 +103,7 @@ export const SortableCategoryButton = React.memo(function SortableCategoryButton
   );
 
   const buttonClassName = cn(
-    "rounded-lg font-bold transition-[box-shadow,opacity,background-color,color,transform] duration-fast",
+    "app-card-material rounded-lg font-bold transition-[box-shadow,opacity,background-color,color,transform] duration-fast",
     layout === "left" ? "w-full justify-between" : "min-w-[6.5rem] justify-center",
     isDraggingLink && "pointer-events-none",
     isDragging && "opacity-0 ring-2 ring-dashed ring-muted-foreground/50",

@@ -340,9 +340,27 @@ All colors MUST be HSL.
   /* Ensure our opacity override wins over Tailwind's default .bg-card utility */
   .bg-card {
     background-color: hsl(var(--card) / var(--app-card-opacity));
+  }
+
+  /* Card material (blur / acrylic) shared by cards, category tabs and the
+     category-bar action buttons so the "卡片材质" setting applies uniformly. */
+  .bg-card,
+  .app-card-material {
     background-image: var(--app-card-material-overlay);
     backdrop-filter: var(--app-card-material-filter);
     -webkit-backdrop-filter: var(--app-card-material-filter);
+  }
+
+  /* 分类栏操作按钮（+ / 编辑 / 设置）：与分类标签共用透明度变量，
+     并保留 hover 加深反馈。 */
+  .app-category-action {
+    background-color: hsl(var(--secondary) / var(--app-category-button-opacity, 1)) !important;
+  }
+
+  .app-category-action:hover {
+    background-color: hsl(
+      var(--secondary) / calc(var(--app-category-button-opacity, 1) * 0.8)
+    ) !important;
   }
 
   .bg-popover {
