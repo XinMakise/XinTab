@@ -35,6 +35,8 @@ const TAILWIND_LG_BREAKPOINT = 1024;
 const RECENT_VISITS_GRID_GAP = 12;
 const RECENT_VISITS_CARD_MIN_WIDTH_BASE = BASE_RECENT_VISITS_CARD_MIN_WIDTH;
 const HISTORY_SEARCH_MAX_RESULTS = 1000;
+/** 单次查询最多翻多少页历史（每页最多 1000 条），防止异常数据导致无限回查。 */
+const HISTORY_SEARCH_MAX_PAGES = 40;
 const DISTINCT_RECENT_VISITS_MULTIPLIER = 5;
 const DISTINCT_RECENT_VISITS_MIN_WINDOW = 50;
 
@@ -225,22 +227,57 @@ export async function getRecentVisitItems(
 
   const chrome = getChrome();
   const normalizedLimit = normalizeRecentVisitsFetchLimit(limit);
-  const searchWindow = getRecentVisitsSearchWindow(normalizedLimit);
+  const pageSize = getRecentVisitsSearchWindow(normalizedLimit);
 
   const search = chrome?.history?.search;
   if (!search) throw new Error("Chrome history search API is not available");
-  const items = await callChromeApi<ChromeHistoryItem[]>(
-    (done) => search(
-      {
-        text: "",
-        startTime: 0,
-        maxResults: searchWindow,
-      },
-      (result) => done(result),
-    ),
-    "读取 Chrome 历史失败",
-  );
-  return normalizeRecentVisitItems(items, normalizedLimit);
+
+  const collected: ChromeHistoryItem[] = [];
+  const seenUrls = new Set<string>();
+  let endTime: number | undefined;
+
+  // 单次只查固定条数时，最近记录若集中在少数站点（连看同一网站多个页面），
+  // 去重后域名数会不足。这里按时间游标往前翻页，直到凑够不同站点或历史取完。
+  for (let page = 0; page < HISTORY_SEARCH_MAX_PAGES; page += 1) {
+    const query: {
+      text: string;
+      startTime: number;
+      endTime?: number;
+      maxResults: number;
+    } = {
+      text: "",
+      startTime: 0,
+      maxResults: pageSize,
+    };
+    if (endTime !== undefined) query.endTime = endTime;
+
+    const items = await callChromeApi<ChromeHistoryItem[]>(
+      (done) => search(query, (result) => done(result)),
+      "读取 Chrome 历史失败",
+    );
+
+    let added = 0;
+    let oldest = Number.POSITIVE_INFINITY;
+    for (const item of items) {
+      if (typeof item.lastVisitTime === "number" && item.lastVisitTime < oldest) {
+        oldest = item.lastVisitTime;
+      }
+      if (item.url) {
+        if (seenUrls.has(item.url)) continue;
+        seenUrls.add(item.url);
+      }
+      collected.push(item);
+      added += 1;
+    }
+
+    if (normalizeRecentVisitItems(collected, normalizedLimit).length >= normalizedLimit) break;
+    // 没有新条目（历史已取完，或边界条目重复返回）或拿不到时间戳时停止，避免死循环。
+    if (added === 0 || !Number.isFinite(oldest)) break;
+    // endTime 为上界；+1 保证与最旧条目同一毫秒的其它页面不被跳过，重复项由 seenUrls 去重。
+    endTime = oldest + 1;
+  }
+
+  return normalizeRecentVisitItems(collected, normalizedLimit);
 }
 
 export function formatRecentVisitTime(lastVisitedAt: number, now = Date.now()): string {

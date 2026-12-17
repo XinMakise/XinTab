@@ -317,6 +317,75 @@ describe("recentVisits", () => {
     expect(requestedMaxResults).toBeGreaterThan(3);
   });
 
+  it("paginates older history when recent pages are concentrated on one domain", async () => {
+    const calls: Array<{ endTime?: number; maxResults: number }> = [];
+    const chrome: ChromeLike = {
+      runtime: {},
+      history: {
+        search: (query, callback) => {
+          calls.push({ endTime: query.endTime, maxResults: query.maxResults });
+
+          if (query.endTime === undefined) {
+            // 第一页全是同一站点的不同页面
+            callback(
+              Array.from({ length: query.maxResults }, (_, index) => ({
+                url: `https://video.example.com/watch?v=${index}`,
+                title: `Video ${index}`,
+                lastVisitTime: 10_000 - index,
+              })),
+            );
+            return;
+          }
+
+          callback([
+            { url: "https://github.com/a", title: "GitHub", lastVisitTime: 5_000 },
+            { url: "https://react.dev/learn", title: "React", lastVisitTime: 4_000 },
+            { url: "https://vite.dev/guide", title: "Vite", lastVisitTime: 3_000 },
+          ]);
+        },
+      },
+    };
+
+    setGlobalChrome(chrome);
+
+    const result = await getRecentVisitItems(3);
+
+    expect(result.map((item) => item.id)).toEqual([
+      "video.example.com",
+      "github.com",
+      "react.dev",
+    ]);
+    expect(calls).toHaveLength(2);
+    // 第二页以第一页最旧条目的时间戳 + 1 作为上界，避免同一毫秒的条目被跳过
+    expect(calls[1].endTime).toBe(10_000 - calls[0].maxResults + 1 + 1);
+  });
+
+  it("stops paginating when older pages only repeat already-seen urls", async () => {
+    let callCount = 0;
+    const chrome: ChromeLike = {
+      runtime: {},
+      history: {
+        search: (_query, callback) => {
+          callCount += 1;
+          callback([
+            {
+              url: "https://single.example.com/home",
+              title: "Single",
+              lastVisitTime: 9_000,
+            },
+          ]);
+        },
+      },
+    };
+
+    setGlobalChrome(chrome);
+
+    const result = await getRecentVisitItems(5);
+
+    expect(result.map((item) => item.id)).toEqual(["single.example.com"]);
+    expect(callCount).toBe(2);
+  });
+
   it("supports fetching more than the visible cap for homepage backfill", async () => {
     let requestedMaxResults: number | undefined;
     const chrome: ChromeLike = {
