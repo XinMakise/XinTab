@@ -6,7 +6,10 @@ Format: `[version] - YYYY-MM-DD` / type: `Added` `Changed` `Fixed` `Removed`
 
 ---
 
-## [Unreleased]
+## [0.4.2.5] - 2026-12-29
+
+### Changed
+- 站点图标的自动解析结果（已解析图标与 Chrome 直取 favicon 两处 `<img>`）改为 `loading="lazy"` 懒加载，首屏之外的图标不再立即发起请求，降低新标签页首屏网络开销
 
 ### Fixed
 - 最近访问网站取不到足够站点：此前只查询最近 `max(limit × 5, 50)` 条原始 URL 再按域名去重，最近浏览集中在少数站点（连看同一网站多个页面）时，去重后域名数不足，卡片比实际访问站点少且每次打开结果不稳定。现改为按 `endTime` 时间游标分页回查历史，直到凑够所需的不同站点或历史记录取完
