@@ -639,7 +639,7 @@ export const SiteIcon = React.memo(function SiteIcon({
       <img
         src={effectiveResolvedAutoIconSrc}
         alt={title ? `${title} 图标` : `${host} 图标`}
-        loading="eager"
+        loading="lazy"
         decoding="async"
         referrerPolicy="no-referrer"
         className={cn("h-9 w-9 rounded-md border bg-card object-contain", className)}
@@ -654,7 +654,7 @@ export const SiteIcon = React.memo(function SiteIcon({
       <img
         src={chromeQuickSrc}
         alt={title ? `${title} 图标` : `${host} 图标`}
-        loading="eager"
+        loading="lazy"
         decoding="async"
         referrerPolicy="no-referrer"
         className={cn("h-9 w-9 rounded-md border bg-card object-contain", className)}
